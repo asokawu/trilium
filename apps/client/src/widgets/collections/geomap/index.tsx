@@ -51,7 +51,7 @@ import Pois from "./Pois";
 import ResultNavigator from "./ResultNavigator";
 import { NOTE_ZOOM, type SearchResult } from "./results";
 import SearchBox from "./SearchBox";
-import { ShapeLayer, ShapeNames } from "./ShapeLayer";
+import { featureAt, ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
 import {
     geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent
@@ -74,6 +74,19 @@ const DEFAULT_COORDINATES: [number, number] = [20, 0];
  * rewrites that toast rather than stacking a second one under it.
  */
 const PLACEMENT_TOAST_ID = "geo-placement";
+
+/** DOM event used to keep the map's marker selection in step with the other collection views. */
+const COLLECTION_SELECTION_EVENT = "collectionSelectionChanged";
+
+interface CollectionSelectionDetail {
+    noteId: string | null;
+    title?: string | null;
+    source?: string | null;
+    scopeKey?: string | null;
+    /** True on a double-click: the receiving views should also pan/scroll to the note. */
+    focus?: boolean;
+    updatedAt?: number;
+}
 
 /**
  * How long a place is stood on before its boundary is asked for. Long enough that stepping through
@@ -216,6 +229,32 @@ export default function GeoView({
         }
     }, [ forgetPlace, onOpenNote ]);
 
+    const selectionTitle = useCallback((noteId: string) => {
+        return notes.find((candidate) => candidate.noteId === noteId)?.title ?? null;
+    }, [ notes ]);
+
+    /** Tells the other collection views which marker this map is standing on. */
+    const broadcastSelection = useCallback((next: PaneSelection | null, focus = false) => {
+        if (onOpenNote) return;
+
+        const detail: CollectionSelectionDetail = {
+            noteId: next?.noteId ?? null,
+            title: next ? selectionTitle(next.noteId) : null,
+            source: "geomap",
+            scopeKey: note?.noteId ?? null,
+            focus,
+            updatedAt: Date.now()
+        };
+
+        window.dispatchEvent(new CustomEvent(COLLECTION_SELECTION_EVENT, { detail }));
+    }, [ note, onOpenNote, selectionTitle ]);
+
+    /** Internal selection path: update the map first, then let the other views follow. */
+    const selectNoteAndBroadcast = useCallback((next: PaneSelection | null, focus = false) => {
+        selectNote(next);
+        broadcastSelection(next, focus);
+    }, [ selectNote, broadcastSelection ]);
+
     /** Stands the map on a place found by searching, and fetches the ground it covers where it covers
      *  any (see PlaceMarker). */
     const pickPlace = useCallback((place: GeoSearchResult | null) => {
@@ -270,9 +309,9 @@ export default function GeoView({
             pickPlace(result.place);
         } else {
             // The pane aims the camera at the marker, so it is given the zoom to aim at as well.
-            selectNote({ noteId: result.noteId, zoom: NOTE_ZOOM });
+            selectNoteAndBroadcast({ noteId: result.noteId, zoom: NOTE_ZOOM });
         }
-    }, [ pickPlace, selectNote ]);
+    }, [ pickPlace, selectNoteAndBroadcast ]);
 
     /** Takes the search off the map altogether: what it was standing on, and the rest it offered. */
     const clearSearch = useCallback(() => {
@@ -291,8 +330,8 @@ export default function GeoView({
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
         // A place named only by where it stands gave the note nothing to be called, so the pane
         // opens with the stock title picked out, exactly as it does over a marker just placed.
-        selectNote({ noteId: created.noteId, isNew: pickedPlace.unnamed });
-    }, [ note, pickedPlace, selectNote ]);
+        selectNoteAndBroadcast({ noteId: created.noteId, isNew: pickedPlace.unnamed });
+    }, [ note, pickedPlace, selectNoteAndBroadcast ]);
 
     const toggleNotePlacement = useCallback(() => {
         setPlacement((current) => current?.mode === "new" ? undefined : { mode: "new" });
@@ -316,8 +355,8 @@ export default function GeoView({
         if (!created) return;
 
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
-        selectNote({ noteId: created.noteId, isNew: true });
-    }, [ space, note, selectNote ]);
+        selectNoteAndBroadcast({ noteId: created.noteId, isNew: true });
+    }, [ space, note, selectNoteAndBroadcast ]);
 
     /**
      * Creates a note where the click landed and opens the pane on it, title selected, so naming the
@@ -334,8 +373,8 @@ export default function GeoView({
         if (!created) return;
 
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
-        selectNote({ noteId: created.noteId, isNew: true });
-    }, [ space, note ]);
+        selectNoteAndBroadcast({ noteId: created.noteId, isNew: true });
+    }, [ space, note, selectNoteAndBroadcast ]);
 
     /**
      * Asks for a GPX file and brings it onto the map as a child note (see importGpxTrack). The
@@ -355,8 +394,8 @@ export default function GeoView({
         if (!created) return;
 
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
-        selectNote({ noteId: created.noteId });
-    }, [ note ]);
+        selectNoteAndBroadcast({ noteId: created.noteId });
+    }, [ note, selectNoteAndBroadcast ]);
 
     // Placement mode is armed by the button or by the context menu. Tying the instruction toast and
     // the global Escape-to-cancel listener to the state (rather than the handler that armed it)
@@ -445,6 +484,49 @@ export default function GeoView({
         }
     });
 
+    // Follow a selection made in the right-hand list or the timeline. The detail pane's existing
+    // camera effect centres the marker without changing zoom, so no second camera path is needed.
+    useEffect(() => {
+        if (!note || onOpenNote) return;
+
+        const onExternalSelection = (event: Event) => {
+            const detail = (event as CustomEvent<CollectionSelectionDetail>).detail;
+            if (!detail || detail.source === "geomap") return;
+            if (detail.scopeKey && detail.scopeKey !== note.noteId) return;
+
+            const targetId = detail.noteId && notes.some((candidate) => candidate.noteId === detail.noteId)
+                ? detail.noteId
+                : null;
+            selectNote(targetId ? { noteId: targetId } : null);
+        };
+
+        window.addEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
+        return () => window.removeEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
+    }, [ note, notes, onOpenNote, selectNote ]);
+
+    // A double-click on a marker means "select and focus" everywhere. Stopping the event in the
+    // capture phase keeps MapLibre's default double-click zoom from changing the camera scale.
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!container || onOpenNote || placement) return;
+
+        const onDoubleClick = (event: MouseEvent) => {
+            const map = apiRef.current;
+            if (!map) return;
+
+            const rect = map.getCanvasContainer().getBoundingClientRect();
+            const feature = featureAt(map, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+            if (!feature) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            selectNoteAndBroadcast({ noteId: String(feature.properties.id) }, true);
+        };
+
+        container.addEventListener("dblclick", onDoubleClick, true);
+        return () => container.removeEventListener("dblclick", onDoubleClick, true);
+    }, [ apiRef, containerRef, onOpenNote, placement, selectNoteAndBroadcast ]);
+
     return (
         <div className={`geo-view ${placement ? "placing-note" : ""}`}>
             {/* Nothing of its own at the end: locking is the read-only badge's, and adding a note
@@ -525,7 +607,7 @@ export default function GeoView({
                 {placement?.mode === "draw" && <DrawShape tool={placement.tool} onFinish={finishShape} />}
                 <DetailPane
                     notes={notes} parentNote={note} placing={!!placement} isReadOnly={isReadOnly}
-                    selection={selection} onSelect={selectNote} onRelocate={startMarkerRelocation}
+                    selection={selection} onSelect={selectNoteAndBroadcast} onRelocate={startMarkerRelocation}
                     maximized={paneMaximized} onMaximizedChange={setPaneMaximized}
                 />
                 <ContextMenus parentNote={note} isReadOnly={isReadOnly} onRelocate={startMarkerRelocation} onCreateNote={createNoteAt} />
