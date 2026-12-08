@@ -125,6 +125,7 @@ interface LayerConfig {
     featureTitleProperty: string;
     featureColorProperty: string;
     overrideAttribute: string;
+    displayAttributePrefix: string;
 }
 
 /**
@@ -859,7 +860,8 @@ function parseLayerConfig(value: string | null | undefined): LayerConfig | null 
         featureTimeToProperty: text("featureTimeToProperty", "timeTo"),
         featureTitleProperty: text("featureTitleProperty", "title"),
         featureColorProperty: text("featureColorProperty", "color"),
-        overrideAttribute: text("overrideAttribute", "geoOverrideFeature")
+        overrideAttribute: text("overrideAttribute", "geoOverrideFeature"),
+        displayAttributePrefix: text("displayAttributePrefix", "geoDisplay")
     };
 }
 

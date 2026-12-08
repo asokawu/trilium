@@ -27,6 +27,7 @@ export interface GeoDataFilterConfig {
     featureTitleProperty: string;
     featureColorProperty: string;
     overrideAttribute: string;
+    displayAttributePrefix: string;
 }
 
 export interface GeoDataDisplay {
@@ -36,6 +37,13 @@ export interface GeoDataDisplay {
     nameSize: number;
     nameColor: string | null;
     nameStyle: "regular" | "bold" | "italic" | "semibold";
+    showFill: boolean;
+    fillColor: string | null;
+    fillOpacity: number;
+    showStroke: boolean;
+    strokeColor: string | null;
+    strokeWidth: number;
+    strokeOpacity: number;
 }
 
 export interface ParsedGeoData {
@@ -60,6 +68,15 @@ function nameStyle(value: unknown): GeoDataDisplay["nameStyle"] {
     return value === "bold" || value === "italic" || value === "semibold" ? value : "regular";
 }
 
+function color(value: unknown): string | null {
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function opacity(value: unknown, fallback: number): number {
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : fallback;
+}
+
 function parseDisplay(raw: unknown): GeoDataDisplay {
     const value = raw && typeof raw === "object" && !Array.isArray(raw)
         ? raw as Record<string, unknown>
@@ -69,8 +86,43 @@ function parseDisplay(raw: unknown): GeoDataDisplay {
         iconClass: typeof value.iconClass === "string" ? value.iconClass.trim() : "",
         showName: bool(value.showName, false),
         nameSize: number(value.nameSize, 12),
-        nameColor: typeof value.nameColor === "string" && value.nameColor.trim() ? value.nameColor.trim() : null,
-        nameStyle: nameStyle(value.nameStyle)
+        nameColor: color(value.nameColor),
+        nameStyle: nameStyle(value.nameStyle),
+        showFill: bool(value.showFill, true),
+        fillColor: color(value.fillColor),
+        fillOpacity: opacity(value.fillOpacity, 0.15),
+        showStroke: bool(value.showStroke, true),
+        strokeColor: color(value.strokeColor),
+        strokeWidth: number(value.strokeWidth, 2),
+        strokeOpacity: opacity(value.strokeOpacity, 1)
+    };
+}
+
+/**
+ * Per-note promoted attributes override the JSON display block so a collection's style can be
+ * edited from the attribute panel without rewriting its geometry.
+ */
+export function displayFromNote(note: FNote, config: GeoDataFilterConfig, base: GeoDataDisplay): GeoDataDisplay {
+    const prefix = config.displayAttributePrefix || "geoDisplay";
+    const label = (suffix: string) => note.getLabelValue(`${prefix}${suffix}`);
+    const raw = (suffix: string, fallback: unknown) => {
+        const value = label(suffix);
+        return value === undefined || value === null || value === "" ? fallback : value;
+    };
+    return {
+        showIcon: bool(raw("ShowIcon", base.showIcon), base.showIcon),
+        iconClass: label("IconClass") === undefined ? base.iconClass : (label("IconClass") ?? "").trim(),
+        showName: bool(raw("ShowName", base.showName), base.showName),
+        nameSize: number(raw("NameSize", base.nameSize), base.nameSize),
+        nameColor: color(raw("NameColor", base.nameColor)) ?? (label("NameColor") === "" ? null : base.nameColor),
+        nameStyle: nameStyle(raw("NameStyle", base.nameStyle)),
+        showFill: bool(raw("ShowFill", base.showFill), base.showFill),
+        fillColor: color(raw("FillColor", base.fillColor)) ?? (label("FillColor") === "" ? null : base.fillColor),
+        fillOpacity: opacity(raw("FillOpacity", base.fillOpacity), base.fillOpacity),
+        showStroke: bool(raw("ShowStroke", base.showStroke), base.showStroke),
+        strokeColor: color(raw("StrokeColor", base.strokeColor)) ?? (label("StrokeColor") === "" ? null : base.strokeColor),
+        strokeWidth: number(raw("StrokeWidth", base.strokeWidth), base.strokeWidth),
+        strokeOpacity: opacity(raw("StrokeOpacity", base.strokeOpacity), base.strokeOpacity)
     };
 }
 
@@ -115,8 +167,9 @@ function checkedLayerValues(config: GeoDataFilterConfig): Set<string> {
 }
 
 export function isCollectionVisible(note: FNote, config: GeoDataFilterConfig, currentTime: number | null): boolean {
-    const checked = checkedLayerValues(config);
-    if (checked.size) {
+    if (config.layerAttribute && config.groups?.length) {
+        const checked = checkedLayerValues(config);
+        if (!checked.size) return false;
         const layerValues = note.getLabels(config.layerAttribute).map((attribute) => attribute.value);
         if (!layerValues.some((value) => !!value && checked.has(value))) return false;
     }
@@ -130,9 +183,11 @@ export function isCollectionVisible(note: FNote, config: GeoDataFilterConfig, cu
 
 export function isFeatureVisible(feature: GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>>, config: GeoDataFilterConfig, currentTime: number | null): boolean {
     const properties = feature.properties ?? {};
-    if (checkedLayerValues(config).size && config.featureLayerProperty) {
+    if (config.layerAttribute && config.groups?.length && config.featureLayerProperty) {
+        const checked = checkedLayerValues(config);
+        if (!checked.size) return false;
         const value = properties[config.featureLayerProperty];
-        if (typeof value !== "string" || !checkedLayerValues(config).has(value)) return false;
+        if (typeof value !== "string" || !checked.has(value)) return false;
     }
 
     if (currentTime === null || !config.featureTimeFromProperty || !config.featureTimeToProperty) return true;

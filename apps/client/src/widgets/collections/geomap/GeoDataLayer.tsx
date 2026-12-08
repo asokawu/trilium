@@ -7,6 +7,7 @@ import { buildMarkerImage, DEFAULT_MARKER_COLOR, markerImageId } from "./Markers
 import { MapStyleLoaded, ParentMap } from "./map";
 import {
     anchorFeatures,
+    displayFromNote,
     featureColor,
     featureId,
     GEODATA_ANCHOR_SOURCE_PREFIX,
@@ -60,7 +61,10 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
     const geometry = useMemo(() => ({ type: "FeatureCollection" as const, features }), [ features ]);
     const anchors = useMemo(() => anchorFeatures(features, config), [ features, config ]);
     const featuresKey = useMemo(() => features.map((feature) => featureId(feature, config) ?? "").join("|"), [ features, config ]);
-    const display = parsed?.display;
+    const display = useMemo(
+        () => parsed ? displayFromNote(note, config, parsed.display) : null,
+        [ parsed, note, config ]
+    );
     const iconColor = features.length ? featureColor(features[0], config, DEFAULT_MARKER_COLOR) : DEFAULT_MARKER_COLOR;
     const iconClass = display?.iconClass ?? "";
     const iconImageId = display?.showIcon && iconClass ? markerImageId(iconColor, iconClass) : "";
@@ -97,21 +101,28 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                     (map.getSource(anchorSourceId) as GeoJSONSource | undefined)?.setData(anchors);
                 }
 
-                if (!map.getLayer(fillLayerId)) {
+                if (display?.showFill && !map.getLayer(fillLayerId)) {
                     map.addLayer({
                         id: fillLayerId,
                         type: "fill",
                         source: sourceId,
-                        paint: { "fill-color": colorExpression, "fill-opacity": 0.15 }
+                        paint: {
+                            "fill-color": display.fillColor ?? colorExpression,
+                            "fill-opacity": display.fillOpacity
+                        }
                     });
                 }
-                if (!map.getLayer(lineLayerId)) {
+                if (display?.showStroke && !map.getLayer(lineLayerId)) {
                     map.addLayer({
                         id: lineLayerId,
                         type: "line",
                         source: sourceId,
                         layout: { "line-join": "round", "line-cap": "round" },
-                        paint: { "line-color": colorExpression, "line-width": 2 }
+                        paint: {
+                            "line-color": display.strokeColor ?? colorExpression,
+                            "line-width": display.strokeWidth,
+                            "line-opacity": display.strokeOpacity
+                        }
                     });
                 }
                 if (!map.getLayer(hitLayerId)) {
