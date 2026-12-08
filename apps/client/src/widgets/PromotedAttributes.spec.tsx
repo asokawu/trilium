@@ -486,6 +486,11 @@ describe("PromotedAttributesContent rendering", () => {
         expect(container.querySelector(".color-picker")).toBeNull();
         // The raw input is kept but hidden, the picker drives the value.
         expect(container.querySelector("input.promoted-attribute-input")?.getAttribute("type")).toBe("hidden");
+
+        // A hidden input is not labelable, so the field's <label for> has to reach the picker.
+        const forId = container.querySelector("label[for]")?.getAttribute("for");
+        const target = [ ...container.querySelectorAll("[id]") ].find((element) => element.id === forId);
+        expect(target?.getAttribute("type")).toBe("color");
     });
 
     it("renders an open-link button for url attributes and opens the current value", async () => {

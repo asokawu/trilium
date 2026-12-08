@@ -3,7 +3,7 @@ import "./label_value_input.css";
 import { type LabelType } from "@triliumnext/commons";
 import clsx from "clsx";
 import { createElement, type HTMLInputTypeAttribute, type InputHTMLAttributes, type MouseEventHandler } from "preact";
-import { useCallback, useRef } from "preact/hooks";
+import { useCallback, useEffect, useRef } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import server from "../../services/server";
@@ -122,6 +122,18 @@ export default function LabelValueInput({
     // the value as it stands reads the element rather than the prop it was last rendered from.
     const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(null);
 
+    // Preact maps a JSX `onChange` on an input back to `input`, which a colour picker fires through
+    // every step of a drag. A field that saves on blur listens to the native `change` instead.
+    useEffect(() => {
+        if (commitOn === "input") return;
+        const picker = colorInputRef.current;
+        if (!picker) return;
+
+        const onPicked = () => onCommit(picker.value);
+        picker.addEventListener("change", onPicked);
+        return () => picker.removeEventListener("change", onPicked);
+    }, [ commitOn, onCommit ]);
+
     function commitFromEvent(e: { currentTarget: EventTarget | null }) {
         const input = e.currentTarget as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
         if (!input) return;
@@ -159,6 +171,10 @@ export default function LabelValueInput({
     }
 
     const isSelect = labelType === "select";
+    const isColor = labelType === "color";
+    const pickerDataProps = Object.fromEntries(
+        Object.entries(inputProps ?? {}).filter(([ key ]) => key.startsWith("data-"))
+    ) as Record<`data-${string}`, string | undefined>;
     const input = createElement(
         labelType === "textarea" ? "textarea" : isSelect ? "select" : "input",
         {
@@ -168,6 +184,9 @@ export default function LabelValueInput({
             checked: labelType === "boolean" ? value === "true" : undefined,
             ...extraProps,
             ...inputProps,
+            // A colour's real value lives in a hidden field, but a hidden input is not labelable:
+            // the id a host's <label for> points at belongs on the visible picker instead.
+            ...(isColor && { id: undefined, tabIndex: undefined }),
             // Bootstrap draws the chevron for `form-select`, which the host — handing the class of a
             // field one types into — has no reason to know to pass. `readOnly` is likewise translated:
             // a host marks a field it does not own with it, but a browser only honours it on a box one
@@ -199,6 +218,9 @@ export default function LabelValueInput({
                 <>
                     <input
                         ref={colorInputRef}
+                        {...pickerDataProps}
+                        id={inputProps?.id}
+                        tabIndex={inputProps?.tabIndex}
                         // The swatch dresses the same wherever a label is edited, and says for itself
                         // when the label is unset — the one thing the value it shows cannot, a colour
                         // input having no empty value to fall to.
@@ -206,7 +228,9 @@ export default function LabelValueInput({
                         type="color"
                         disabled={inputProps?.disabled || inputProps?.readOnly}
                         value={value || DEFAULT_COLOR}
-                        onInput={(e) => onCommit(e.currentTarget.value)}
+                        // A field that saves on blur takes the native `change` from the effect above;
+                        // `input` would commit every shade passed over during a drag.
+                        onInput={commitOn === "input" ? (e) => onCommit(e.currentTarget.value) : undefined}
                     />
                     <InputButton
                         icon="bx bxs-tag-x"

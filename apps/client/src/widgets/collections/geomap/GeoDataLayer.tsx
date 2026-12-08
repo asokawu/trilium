@@ -78,7 +78,15 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         const lineLayerId = `${GEODATA_LINE_PREFIX}${note.noteId}`;
         const hitLayerId = `${GEODATA_HIT_PREFIX}${note.noteId}`;
         const symbolLayerId = `${GEODATA_SYMBOL_PREFIX}${note.noteId}`;
-        const colorExpression = [ "coalesce", [ "get", config.featureColorProperty ], DEFAULT_MARKER_COLOR ] as ExpressionSpecification;
+        const colorProperty = [ "get", config.featureColorProperty ] as ExpressionSpecification;
+        // An unset colour is stored as an empty string, which `coalesce` passes through as a real
+        // value. MapLibre cannot parse it, so treat it as missing before falling back.
+        const colorExpression = [
+            "case",
+            [ "==", colorProperty, "" ],
+            DEFAULT_MARKER_COLOR,
+            [ "coalesce", colorProperty, DEFAULT_MARKER_COLOR ]
+        ] as ExpressionSpecification;
 
         const install = () => {
             try {

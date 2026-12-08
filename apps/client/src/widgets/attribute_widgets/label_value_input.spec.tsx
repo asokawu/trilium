@@ -60,11 +60,14 @@ describe("LabelValueInput", () => {
         const onCommit = vi.fn();
         // A colour input cannot represent "no colour": bound to the value directly it would report
         // black for an unset label, and offer no way back to unset.
-        await mount({ labelType: "color", value: "", onCommit });
+        await mount({ labelType: "color", value: "", onCommit, inputProps: { id: "color-field" } });
 
         const stored = container.querySelector<HTMLInputElement>("input[type=hidden]");
         const picker = container.querySelector<HTMLInputElement>("input[type=color]");
         expect(stored?.value).toBe("");
+        expect(stored?.id).toBe("");
+        // A host's <label for> must reach the picker, not the hidden field carrying the raw value.
+        expect(picker?.id).toBe("color-field");
         expect(picker?.value).toBe("#ffffff");
         // The default it shows is not a colour anybody chose, and the field says so: the swatch is
         // marked by a class, the hidden field's value never reaching the DOM as an attribute to read.
@@ -88,6 +91,21 @@ describe("LabelValueInput", () => {
         const chosen = container.querySelector<HTMLInputElement>("input[type=color]");
         expect(chosen?.className).toContain("label-color-picker");
         expect(chosen?.className).not.toContain("label-color-picker-unset");
+    });
+
+    it("commits a settled colour rather than every step of a drag when the field saves on blur", async () => {
+        const onCommit = vi.fn();
+        await mount({ labelType: "color", value: "", onCommit, commitOn: "blur" });
+
+        const picker = container.querySelector<HTMLInputElement>("input[type=color]");
+        if (!picker) throw new Error("expected a colour picker");
+
+        picker.value = "#00ff00";
+        await act(async () => picker.dispatchEvent(new Event("input", { bubbles: true })));
+        expect(onCommit).not.toHaveBeenCalled();
+
+        await act(async () => picker.dispatchEvent(new Event("change", { bubbles: true })));
+        expect(onCommit).toHaveBeenCalledWith("#00ff00");
     });
 
     it("reports a flag as the words a label stores rather than as a checked box", async () => {
