@@ -37,6 +37,7 @@ import DetailPane, { PaneSelection, standsOnMap } from "./DetailPane";
 import DrawShape, { DrawTool } from "./DrawShape";
 import DrawToolbar from "./DrawToolbar";
 import EditToolbar from "./EditToolbar";
+import GeoDataLayer from "./GeoDataLayer";
 import GhostPin from "./GhostPin";
 import ImageRulers from "./ImageRulers";
 import { GPX_MIME, GpxTrack } from "./GpxTrack";
@@ -54,6 +55,7 @@ import { NOTE_ZOOM, type SearchResult } from "./results";
 import SearchBox from "./SearchBox";
 import { featureAt, ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
+import { isTimestampVisible, parseTime, windowYearsToMs } from "./time";
 import {
     geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent
 } from "./space";
@@ -113,6 +115,16 @@ interface LayerConfig {
     windowYears: number;
     untimedVisible: boolean;
     groups: LayerGroupConfig[];
+    dataCollectionAttribute: string;
+    collectionTimeFromAttribute: string;
+    collectionTimeToAttribute: string;
+    featureIdProperty: string;
+    featureLayerProperty: string;
+    featureTimeFromProperty: string;
+    featureTimeToProperty: string;
+    featureTitleProperty: string;
+    featureColorProperty: string;
+    overrideAttribute: string;
 }
 
 /**
@@ -156,6 +168,7 @@ export default function GeoView({
     // Which marker the detail pane stands for. Held here rather than in the pane so that creating a
     // note can open the pane on it (see createNoteAt below).
     const [ selection, setSelection ] = useState<PaneSelection | null>(null);
+    const [ featureSelection, setFeatureSelection ] = useState<Record<string, unknown> | null>(null);
     // The place taken from the search, standing on the map under a pin of its own until it is kept as
     // a note or dismissed. It and the selection above are one state between them: both are what the
     // map is currently standing on, and both are shown in the same corner.
@@ -194,9 +207,9 @@ export default function GeoView({
     const timeControlNoteId = (rawTimeControlNoteId ?? "").trim();
     const timeScopeKey = (rawTimeScopeKey ?? "").trim();
     const layerConfig = useMemo(() => parseLayerConfig(layerConfigValue), [ layerConfigValue ]);
-    const [ currentYear, setCurrentYear ] = useState<number | null>(null);
+    const [ currentTime, setCurrentYear ] = useState<number | null>(null);
     const latestTimeEvent = useRef(0);
-    const [ , setFilterRevision ] = useState(0);
+    const [ filterRevision, setFilterRevision ] = useState(0);
     const imageMap = useImageMap(note);
     const image = imageMap.status === "image" ? imageMap : undefined;
     const space = image?.space ?? geoSpace;
@@ -211,12 +224,14 @@ export default function GeoView({
     });
     const viewKey = isGeo ? "view" : "imageView";
     const savedView = viewConfig?.[viewKey];
-    const timeFilterActive = currentYear !== null && !!layerConfig?.timeFromAttribute && !!layerConfig?.timeToAttribute;
+    const timeFilterActive = currentTime !== null && !!layerConfig?.timeFromAttribute && !!layerConfig?.timeToAttribute;
     const layerFilterActive = !!layerConfig?.layerAttribute && layerConfig.groups.length > 0;
     const filterActive = timeFilterActive || layerFilterActive;
+    const collectionNotes = notes.filter((candidate) => candidate.hasLabel(layerConfig?.dataCollectionAttribute ?? "geoDataCollection"));
+    const plainNotes = notes.filter((candidate) => !collectionNotes.includes(candidate));
     const filteredNotes = layerConfig && filterActive
-        ? notes.filter((candidate) => isNoteVisible(candidate, layerConfig, currentYear))
-        : notes;
+        ? plainNotes.filter((candidate) => isNoteVisible(candidate, layerConfig, currentTime))
+        : plainNotes;
     const toggleLayerGroup = useCallback((index: number) => {
         if (!layerConfig) return;
         const groups = layerConfig.groups.map((group, groupIndex) => groupIndex === index
@@ -244,7 +259,7 @@ export default function GeoView({
         froca.getNote(timeControlNoteId, true)
             .then((controlNote) => {
                 if (!cancelled && latestTimeEvent.current === 0) {
-                    setCurrentYear(parseYear(controlNote?.getLabelValue("geoTimeCurrent")));
+                    setCurrentYear(parseTime(controlNote?.getLabelValue("geoTimeCurrent")));
                 }
             })
             .catch((e) => logError(`Loading the time control note ${timeControlNoteId} failed: ${e}`));
@@ -260,7 +275,7 @@ export default function GeoView({
 
             const stamp = typeof detail.updatedAt === "number" ? detail.updatedAt : Date.now();
             latestTimeEvent.current = stamp || Date.now();
-            setCurrentYear(parseYear(detail.year) ?? parseYear(detail.time));
+            setCurrentYear(parseTime(detail.year) ?? parseTime(detail.time));
         };
 
         window.addEventListener(COLLECTION_TIME_CHANGED_EVENT, onTimeChanged);
@@ -354,6 +369,16 @@ export default function GeoView({
         selectNote(next);
         broadcastSelection(next, focus);
     }, [ selectNote, broadcastSelection ]);
+
+    const onFeatureSelect = useCallback((properties: Record<string, unknown>) => {
+        const noteId = typeof properties.noteId === "string" ? properties.noteId : null;
+        if (noteId && froca.getNoteFromCache(noteId)) {
+            setFeatureSelection(null);
+            selectNoteAndBroadcast({ noteId }, true);
+            return;
+        }
+        setFeatureSelection(properties);
+    }, [ selectNoteAndBroadcast ]);
 
     /** Stands the map on a place found by searching, and fetches the ground it covers where it covers
      *  any (see PlaceMarker). */
@@ -726,6 +751,31 @@ export default function GeoView({
                 <Markers notes={filteredNotes} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} clustered={clustered} placing={!!placement} opensNotes={false} selectedNoteId={selection?.noteId ?? null} />
                 {isGeo && filteredNotes.map(note => <NoteGpxTrackWrapper key={note.noteId} note={note} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} />)}
                 {filteredNotes.map(note => <NoteShapeWrapper key={note.noteId} note={note} />)}
+                {layerConfig && isGeo && collectionNotes.map(collection => <GeoDataLayer
+                    key={collection.noteId}
+                    note={collection}
+                    config={layerConfig}
+                    currentTime={currentTime}
+                    isDarkTheme={layerData.isDarkTheme ?? false}
+                    revision={filterRevision}
+                    onSelectFeature={onFeatureSelect}
+                />)}
+                {featureSelection && <div
+                    className="tn-overlay-panel"
+                    style={{ position: "absolute", insetInlineEnd: "var(--geo-map-inset-end)", bottom: "var(--geo-map-inset)", zIndex: 4, maxWidth: 320, maxHeight: "40%", overflow: "auto" }}
+                >
+                    <div className="tn-overlay-panel-body" style={{ padding: "8px 10px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontWeight: 600 }}>
+                            <span>{String(featureSelection[layerConfig?.featureTitleProperty ?? "title"] ?? "")}</span>
+                            <button type="button" onClick={() => setFeatureSelection(null)} aria-label="Close">×</button>
+                        </div>
+                        {Object.entries(featureSelection)
+                            .filter(([ key ]) => key !== layerConfig?.featureTitleProperty)
+                            .map(([ key, value ]) => <div key={key} style={{ opacity: 0.8, fontSize: "small" }}>
+                                {key}: {String(value ?? "")}
+                            </div>)}
+                    </div>
+                </div>}
                 {/* One binding for every shape's layers, rather than one per shape (see ShapeNames). */}
                 <ShapeNames />
                 <FitToNotes notes={filteredNotes} enabled={!savedView && !filterActive} bounds={image?.space.bounds} />
@@ -770,6 +820,10 @@ function parseLayerConfig(value: string | null | undefined): LayerConfig | null 
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
 
     const raw = parsed as Record<string, unknown>;
+    const text = (name: string, fallback: string) => {
+        const value = raw[name];
+        return typeof value === "string" && value.trim() ? value.trim() : fallback;
+    };
     const rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
     const groups = rawGroups.flatMap((entry): LayerGroupConfig[] => {
         if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
@@ -790,33 +844,29 @@ function parseLayerConfig(value: string | null | undefined): LayerConfig | null 
         : raw.untimedVisible !== false && raw.untimedVisible !== "false";
 
     return {
-        layerAttribute: typeof raw.layerAttribute === "string" ? raw.layerAttribute.trim() : "",
-        timeFromAttribute: typeof raw.timeFromAttribute === "string" ? raw.timeFromAttribute.trim() : "",
-        timeToAttribute: typeof raw.timeToAttribute === "string" ? raw.timeToAttribute.trim() : "",
+        layerAttribute: text("layerAttribute", ""),
+        timeFromAttribute: text("timeFromAttribute", ""),
+        timeToAttribute: text("timeToAttribute", ""),
         windowYears: Number.isFinite(windowYears) && windowYears >= 0 ? Math.trunc(windowYears) : 1,
         untimedVisible,
-        groups
+        groups,
+        dataCollectionAttribute: text("dataCollectionAttribute", "geoDataCollection"),
+        collectionTimeFromAttribute: text("collectionTimeFromAttribute", "geoTimeFrom"),
+        collectionTimeToAttribute: text("collectionTimeToAttribute", "geoTimeTo"),
+        featureIdProperty: text("featureIdProperty", "id"),
+        featureLayerProperty: text("featureLayerProperty", "layer"),
+        featureTimeFromProperty: text("featureTimeFromProperty", "timeFrom"),
+        featureTimeToProperty: text("featureTimeToProperty", "timeTo"),
+        featureTitleProperty: text("featureTitleProperty", "title"),
+        featureColorProperty: text("featureColorProperty", "color"),
+        overrideAttribute: text("overrideAttribute", "geoOverrideFeature")
     };
 }
 
-/** Reads a signed integer year, whether the source gives it as a number or as a label's text. */
-function parseYear(value: unknown): number | null {
-    if (typeof value === "number") {
-        return Number.isSafeInteger(value) ? value : null;
-    }
-    if (typeof value !== "string") return null;
-
-    const trimmed = value.trim();
-    if (!/^[+-]?\d+$/.test(trimmed)) return null;
-
-    const year = Number(trimmed);
-    return Number.isSafeInteger(year) ? year : null;
-}
-
-function isNoteVisible(note: FNote, config: LayerConfig, currentYear: number | null): boolean {
+function isNoteVisible(note: FNote, config: LayerConfig, currentTime: number | null): boolean {
     if (!isLayerVisible(note, config)) return false;
-    if (currentYear === null || !config.timeFromAttribute || !config.timeToAttribute) return true;
-    return isTimeVisible(note, config, currentYear);
+    if (currentTime === null || !config.timeFromAttribute || !config.timeToAttribute) return true;
+    return isTimeVisible(note, config, currentTime);
 }
 
 function isLayerVisible(note: FNote, config: LayerConfig): boolean {
@@ -835,21 +885,16 @@ function isLayerVisible(note: FNote, config: LayerConfig): boolean {
     return note.getLabels(config.layerAttribute).some((attribute) => !!attribute.value && checkedValues.has(attribute.value));
 }
 
-function isTimeVisible(note: FNote, config: LayerConfig, currentYear: number): boolean {
+function isTimeVisible(note: FNote, config: LayerConfig, currentTime: number): boolean {
     const fromValue = note.getLabelValue(config.timeFromAttribute);
     const toValue = note.getLabelValue(config.timeToAttribute);
     if (!fromValue && !toValue) return config.untimedVisible;
 
-    const from = parseYear(fromValue);
-    const to = parseYear(toValue);
+    const from = parseTime(fromValue);
+    const to = parseTime(toValue);
     if (from === null && to === null) return config.untimedVisible;
 
-    if (from !== null && to !== null && from < to) {
-        return currentYear >= from - config.windowYears && currentYear <= to + config.windowYears;
-    }
-
-    const point = from ?? to;
-    return point !== null && Math.abs(currentYear - point) <= config.windowYears;
+    return isTimestampVisible(currentTime, from, to, windowYearsToMs(config.windowYears));
 }
 
 /**
