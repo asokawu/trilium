@@ -48,6 +48,9 @@ export interface PaneSelection {
     /** The zoom to stand the marker at. Absent for a marker clicked on the map, which keeps the
      *  current zoom. */
     zoom?: number;
+    /** Move the camera to this marker. Set only for double-click focus requests coming from
+     *  another view; a single click must not move the map. */
+    cameraFocus?: boolean;
 }
 
 /**
@@ -187,6 +190,10 @@ export default function DetailPane({ notes, parentNote, placing, isReadOnly, sel
     // uncovered, the whole file or only what the click named where it named more (see PaneFocus).
     useEffect(() => {
         if (!map || !note) return;
+        // Selection alone must not move the camera. Only a focus request from another view, or a
+        // note just created on the map, earns a camera move; the view that issued the double-click
+        // leaves its own camera alone.
+        if (selection?.cameraFocus !== true && selection?.focus === undefined) return;
         // Nothing is aimed at behind a surface that covers the map: the camera would be moving to a
         // place nobody can see, and the move is seen — the map slides while the pane is still
         // growing over it. Waiting instead is what makes the dependency below worth having, the
@@ -263,7 +270,7 @@ export default function DetailPane({ notes, parentNote, placing, isReadOnly, sel
         // Growing and shrinking the pane are asks of the same kind, the room the camera is aiming
         // into being what changed: a pane put back down brings its marker clear of it again, rather
         // than leaving it under the pane until something else happens to move the camera.
-    }, [ map, space, note?.noteId, location, shapeValue, selection?.focus, selection?.zoom, maximized ]);
+    }, [ map, space, note?.noteId, location, shapeValue, selection?.cameraFocus, selection?.focus, selection?.zoom, maximized ]);
 
     // Bound only while something is selected, so the map's other Escape — giving up on placing a
     // marker (see index.tsx) — stands alone when nothing is. A phone's dialog answers the key
@@ -358,7 +365,7 @@ const FIT_MAX_ZOOM = 16;
  * drawn shape through its shape label (see space.ts), and a GPX track through its mime, its line
  * coming from the note's own file rather than from a label. An image map draws no tracks.
  */
-function standsOnMap(note: FNote, space: MapSpace) {
+export function standsOnMap(note: FNote, space: MapSpace) {
     return isTrackNote(note, space)
         || !!locationOf(note, space)
         || isShapeNote(note, space);

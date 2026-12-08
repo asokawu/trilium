@@ -33,7 +33,7 @@ import {
 import Buildings from "./Buildings";
 import ContextMenus from "./ContextMenus";
 import { pointPlace } from "./coordinates";
-import DetailPane, { PaneSelection } from "./DetailPane";
+import DetailPane, { PaneSelection, standsOnMap } from "./DetailPane";
 import DrawShape, { DrawTool } from "./DrawShape";
 import DrawToolbar from "./DrawToolbar";
 import EditToolbar from "./EditToolbar";
@@ -41,6 +41,7 @@ import GhostPin from "./GhostPin";
 import ImageRulers from "./ImageRulers";
 import { GPX_MIME, GpxTrack } from "./GpxTrack";
 import type { GeoSearchResult } from "./geocoding";
+import LayerFilterPanel from "./LayerFilterPanel";
 import Map, { type CameraLimits, DEFAULT_ZOOM, GeoMouseEvent } from "./map";
 import { DEFAULT_MAP_LAYER_NAME, isTileUrl, MAP_LAYERS, MapLayer } from "./map_layer";
 import MapToolbar from "./MapToolbar";
@@ -78,6 +79,9 @@ const PLACEMENT_TOAST_ID = "geo-placement";
 /** DOM event used to keep the map's marker selection in step with the other collection views. */
 const COLLECTION_SELECTION_EVENT = "collectionSelectionChanged";
 
+/** DOM event used by collection views to publish the current time. */
+const COLLECTION_TIME_CHANGED_EVENT = "collectionTimeChanged";
+
 interface CollectionSelectionDetail {
     noteId: string | null;
     title?: string | null;
@@ -86,6 +90,29 @@ interface CollectionSelectionDetail {
     /** True on a double-click: the receiving views should also pan/scroll to the note. */
     focus?: boolean;
     updatedAt?: number;
+}
+
+interface CollectionTimeDetail {
+    scopeKey?: string | null;
+    source?: string | null;
+    year?: unknown;
+    time?: unknown;
+    updatedAt?: number;
+}
+
+interface LayerGroupConfig {
+    name: string;
+    values: string[];
+    checked: boolean;
+}
+
+interface LayerConfig {
+    layerAttribute: string;
+    timeFromAttribute: string;
+    timeToAttribute: string;
+    windowYears: number;
+    untimedVisible: boolean;
+    groups: LayerGroupConfig[];
 }
 
 /**
@@ -159,6 +186,17 @@ export default function GeoView({
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const [ includeArchived ] = useNoteLabelBoolean(note, "includeArchived");
     const [ notes, setNotes ] = useState<FNote[]>([]);
+    // The view carries its own configuration; the labels below only name where the shared time
+    // state lives and which events belong to this map.
+    const [ layerConfigValue, setLayerConfigValue ] = useNoteLabelByName(note, "geoLayerConfig");
+    const [ rawTimeControlNoteId ] = useNoteLabelByName(note, "geoTimeControlNote");
+    const [ rawTimeScopeKey ] = useNoteLabelByName(note, "geoTimeScopeKey");
+    const timeControlNoteId = (rawTimeControlNoteId ?? "").trim();
+    const timeScopeKey = (rawTimeScopeKey ?? "").trim();
+    const layerConfig = useMemo(() => parseLayerConfig(layerConfigValue), [ layerConfigValue ]);
+    const [ currentYear, setCurrentYear ] = useState<number | null>(null);
+    const latestTimeEvent = useRef(0);
+    const [ , setFilterRevision ] = useState(0);
     const imageMap = useImageMap(note);
     const image = imageMap.status === "image" ? imageMap : undefined;
     const space = image?.space ?? geoSpace;
@@ -173,6 +211,19 @@ export default function GeoView({
     });
     const viewKey = isGeo ? "view" : "imageView";
     const savedView = viewConfig?.[viewKey];
+    const timeFilterActive = currentYear !== null && !!layerConfig?.timeFromAttribute && !!layerConfig?.timeToAttribute;
+    const layerFilterActive = !!layerConfig?.layerAttribute && layerConfig.groups.length > 0;
+    const filterActive = timeFilterActive || layerFilterActive;
+    const filteredNotes = layerConfig && filterActive
+        ? notes.filter((candidate) => isNoteVisible(candidate, layerConfig, currentYear))
+        : notes;
+    const toggleLayerGroup = useCallback((index: number) => {
+        if (!layerConfig) return;
+        const groups = layerConfig.groups.map((group, groupIndex) => groupIndex === index
+            ? { ...group, checked: !group.checked }
+            : group);
+        void setLayerConfigValue(JSON.stringify({ ...layerConfig, groups }));
+    }, [ layerConfig, setLayerConfigValue ]);
     const layerData = useLayerData(note, image);
     const spacedUpdate = useSpacedUpdate(() => {
         if (viewConfig) {
@@ -181,6 +232,55 @@ export default function GeoView({
     }, 5000);
 
     useEffect(() => { froca.getNotes(noteIds).then(setNotes); }, [ noteIds ]);
+
+    // The shared note is the starting point for time filtering. A published change wins over this
+    // initial read from then on, including one that arrives before the note has finished loading.
+    useEffect(() => {
+        let cancelled = false;
+        latestTimeEvent.current = 0;
+        setCurrentYear(null);
+        if (!timeControlNoteId) return;
+
+        froca.getNote(timeControlNoteId, true)
+            .then((controlNote) => {
+                if (!cancelled && latestTimeEvent.current === 0) {
+                    setCurrentYear(parseYear(controlNote?.getLabelValue("geoTimeCurrent")));
+                }
+            })
+            .catch((e) => logError(`Loading the time control note ${timeControlNoteId} failed: ${e}`));
+
+        return () => { cancelled = true; };
+    }, [ timeControlNoteId ]);
+
+    useEffect(() => {
+        const onTimeChanged = (event: Event) => {
+            const detail = (event as CustomEvent<CollectionTimeDetail>).detail;
+            if (!detail) return;
+            if (timeScopeKey && detail.scopeKey !== timeScopeKey) return;
+
+            const stamp = typeof detail.updatedAt === "number" ? detail.updatedAt : Date.now();
+            latestTimeEvent.current = stamp || Date.now();
+            setCurrentYear(parseYear(detail.year) ?? parseYear(detail.time));
+        };
+
+        window.addEventListener(COLLECTION_TIME_CHANGED_EVENT, onTimeChanged);
+        return () => window.removeEventListener(COLLECTION_TIME_CHANGED_EVENT, onTimeChanged);
+    }, [ timeScopeKey ]);
+
+    // Attribute values are read straight from the notes, so changes made while the map is open
+    // need a fresh render to be taken into account.
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        const watched = [
+            layerConfig?.layerAttribute,
+            layerConfig?.timeFromAttribute,
+            layerConfig?.timeToAttribute
+        ].filter((name): name is string => !!name);
+        if (!watched.length) return;
+
+        if (loadResults.getAttributeRows().some((attribute) => typeof attribute.name === "string" && watched.includes(attribute.name))) {
+            setFilterRevision((revision) => revision + 1);
+        }
+    });
 
     useEffect(() => {
         if (!note) return;
@@ -309,7 +409,7 @@ export default function GeoView({
             pickPlace(result.place);
         } else {
             // The pane aims the camera at the marker, so it is given the zoom to aim at as well.
-            selectNoteAndBroadcast({ noteId: result.noteId, zoom: NOTE_ZOOM });
+            selectNoteAndBroadcast({ noteId: result.noteId, zoom: NOTE_ZOOM, cameraFocus: true });
         }
     }, [ pickPlace, selectNoteAndBroadcast ]);
 
@@ -330,7 +430,7 @@ export default function GeoView({
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
         // A place named only by where it stands gave the note nothing to be called, so the pane
         // opens with the stock title picked out, exactly as it does over a marker just placed.
-        selectNoteAndBroadcast({ noteId: created.noteId, isNew: pickedPlace.unnamed });
+        selectNoteAndBroadcast({ noteId: created.noteId, isNew: pickedPlace.unnamed, cameraFocus: true });
     }, [ note, pickedPlace, selectNoteAndBroadcast ]);
 
     const toggleNotePlacement = useCallback(() => {
@@ -355,7 +455,7 @@ export default function GeoView({
         if (!created) return;
 
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
-        selectNoteAndBroadcast({ noteId: created.noteId, isNew: true });
+        selectNoteAndBroadcast({ noteId: created.noteId, isNew: true, cameraFocus: true });
     }, [ space, note, selectNoteAndBroadcast ]);
 
     /**
@@ -373,7 +473,7 @@ export default function GeoView({
         if (!created) return;
 
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
-        selectNoteAndBroadcast({ noteId: created.noteId, isNew: true });
+        selectNoteAndBroadcast({ noteId: created.noteId, isNew: true, cameraFocus: true });
     }, [ space, note, selectNoteAndBroadcast ]);
 
     /**
@@ -394,7 +494,7 @@ export default function GeoView({
         if (!created) return;
 
         setNotes((current) => current.some((n) => n.noteId === created.noteId) ? current : [ ...current, created ]);
-        selectNoteAndBroadcast({ noteId: created.noteId });
+        selectNoteAndBroadcast({ noteId: created.noteId, cameraFocus: true });
     }, [ note, selectNoteAndBroadcast ]);
 
     // Placement mode is armed by the button or by the context menu. Tying the instruction toast and
@@ -494,15 +594,15 @@ export default function GeoView({
             if (!detail || detail.source === "geomap") return;
             if (detail.scopeKey && detail.scopeKey !== note.noteId) return;
 
-            const targetId = detail.noteId && notes.some((candidate) => candidate.noteId === detail.noteId)
-                ? detail.noteId
-                : null;
-            selectNote(targetId ? { noteId: targetId } : null);
+            const target = detail.noteId
+                ? notes.find((candidate) => candidate.noteId === detail.noteId && standsOnMap(candidate, space))
+                : undefined;
+            selectNote(target ? { noteId: target.noteId, cameraFocus: !!detail.focus } : null);
         };
 
         window.addEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
         return () => window.removeEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
-    }, [ note, notes, onOpenNote, selectNote ]);
+    }, [ note, notes, space, onOpenNote, selectNote ]);
 
     // A double-click on a marker means "select and focus" everywhere. Stopping the event in the
     // capture phase keeps MapLibre's default double-click zoom from changing the camera scale.
@@ -583,6 +683,7 @@ export default function GeoView({
                     />
                 </>}
                 <MapToolbar onLocationClick={isGeo ? showLocation : undefined} canLocate={isGeo} />
+                {layerConfig && layerFilterActive && <LayerFilterPanel groups={layerConfig.groups} onToggle={toggleLayerGroup} />}
                 <EditToolbar
                     isReadOnly={isReadOnly}
                     placing={placement?.mode === "new"}
@@ -606,7 +707,7 @@ export default function GeoView({
                 />}
                 {placement?.mode === "draw" && <DrawShape tool={placement.tool} onFinish={finishShape} />}
                 <DetailPane
-                    notes={notes} parentNote={note} placing={!!placement} isReadOnly={isReadOnly}
+                    notes={filteredNotes} parentNote={note} placing={!!placement} isReadOnly={isReadOnly}
                     selection={selection} onSelect={selectNoteAndBroadcast} onRelocate={startMarkerRelocation}
                     maximized={paneMaximized} onMaximizedChange={setPaneMaximized}
                 />
@@ -622,12 +723,12 @@ export default function GeoView({
                 {/* The pane above is what a click on a marker opens now, so the markers no longer
                     open the note themselves — the two would otherwise both answer the same click,
                     raising the quick editor over the pane that had just opened behind it. */}
-                <Markers notes={notes} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} clustered={clustered} placing={!!placement} opensNotes={false} selectedNoteId={selection?.noteId ?? null} />
-                {isGeo && notes.map(note => <NoteGpxTrackWrapper key={note.noteId} note={note} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} />)}
-                {notes.map(note => <NoteShapeWrapper key={note.noteId} note={note} />)}
+                <Markers notes={filteredNotes} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} clustered={clustered} placing={!!placement} opensNotes={false} selectedNoteId={selection?.noteId ?? null} />
+                {isGeo && filteredNotes.map(note => <NoteGpxTrackWrapper key={note.noteId} note={note} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} />)}
+                {filteredNotes.map(note => <NoteShapeWrapper key={note.noteId} note={note} />)}
                 {/* One binding for every shape's layers, rather than one per shape (see ShapeNames). */}
                 <ShapeNames />
-                <FitToNotes notes={notes} enabled={!savedView} bounds={image?.space.bounds} />
+                <FitToNotes notes={filteredNotes} enabled={!savedView && !filterActive} bounds={image?.space.bounds} />
             </Map></MapSpaceContext.Provider>}
             {isEditingProperties && createPortal(
                 <Suspense fallback={null}>
@@ -654,6 +755,101 @@ const GeoMapProperties = lazy(() => import("./GeoMapProperties"));
  */
 function roundCoordinate(value: number) {
     return Number(value.toFixed(6));
+}
+
+/** Reads the configured names and groups, falling back to no filtering where the value is unusable. */
+function parseLayerConfig(value: string | null | undefined): LayerConfig | null {
+    if (!value) return null;
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(value);
+    } catch {
+        return null;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+
+    const raw = parsed as Record<string, unknown>;
+    const rawGroups = Array.isArray(raw.groups) ? raw.groups : [];
+    const groups = rawGroups.flatMap((entry): LayerGroupConfig[] => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+        const group = entry as Record<string, unknown>;
+        return [{
+            name: typeof group.name === "string" ? group.name : "",
+            values: Array.isArray(group.values) ? group.values.filter((item): item is string => typeof item === "string") : [],
+            checked: group.checked === true || group.checked === "true"
+        }];
+    });
+
+    const rawWindowYears = raw.windowYears;
+    const windowYears = rawWindowYears === undefined || rawWindowYears === null || rawWindowYears === ""
+        ? 1
+        : Number(rawWindowYears);
+    const untimedVisible = raw.untimedVisible === undefined || raw.untimedVisible === null
+        ? true
+        : raw.untimedVisible !== false && raw.untimedVisible !== "false";
+
+    return {
+        layerAttribute: typeof raw.layerAttribute === "string" ? raw.layerAttribute.trim() : "",
+        timeFromAttribute: typeof raw.timeFromAttribute === "string" ? raw.timeFromAttribute.trim() : "",
+        timeToAttribute: typeof raw.timeToAttribute === "string" ? raw.timeToAttribute.trim() : "",
+        windowYears: Number.isFinite(windowYears) && windowYears >= 0 ? Math.trunc(windowYears) : 1,
+        untimedVisible,
+        groups
+    };
+}
+
+/** Reads a signed integer year, whether the source gives it as a number or as a label's text. */
+function parseYear(value: unknown): number | null {
+    if (typeof value === "number") {
+        return Number.isSafeInteger(value) ? value : null;
+    }
+    if (typeof value !== "string") return null;
+
+    const trimmed = value.trim();
+    if (!/^[+-]?\d+$/.test(trimmed)) return null;
+
+    const year = Number(trimmed);
+    return Number.isSafeInteger(year) ? year : null;
+}
+
+function isNoteVisible(note: FNote, config: LayerConfig, currentYear: number | null): boolean {
+    if (!isLayerVisible(note, config)) return false;
+    if (currentYear === null || !config.timeFromAttribute || !config.timeToAttribute) return true;
+    return isTimeVisible(note, config, currentYear);
+}
+
+function isLayerVisible(note: FNote, config: LayerConfig): boolean {
+    if (!config.layerAttribute || !config.groups.length) return true;
+
+    const checkedValues = new Set<string>();
+    for (const group of config.groups) {
+        if (group.checked) {
+            for (const value of group.values) {
+                checkedValues.add(value);
+            }
+        }
+    }
+    if (!checkedValues.size) return false;
+
+    return note.getLabels(config.layerAttribute).some((attribute) => !!attribute.value && checkedValues.has(attribute.value));
+}
+
+function isTimeVisible(note: FNote, config: LayerConfig, currentYear: number): boolean {
+    const fromValue = note.getLabelValue(config.timeFromAttribute);
+    const toValue = note.getLabelValue(config.timeToAttribute);
+    if (!fromValue && !toValue) return config.untimedVisible;
+
+    const from = parseYear(fromValue);
+    const to = parseYear(toValue);
+    if (from === null && to === null) return config.untimedVisible;
+
+    if (from !== null && to !== null && from < to) {
+        return currentYear >= from - config.windowYears && currentYear <= to + config.windowYears;
+    }
+
+    const point = from ?? to;
+    return point !== null && Math.abs(currentYear - point) <= config.windowYears;
 }
 
 /**
