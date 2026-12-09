@@ -757,6 +757,7 @@
     "print_scale": "When exporting to PDF, changes the scale of the rendered content. Values range from 0.1 (10%) to 2 (200%), default is 1 (100%).",
     "print_margins": "When exporting to PDF, sets page margins. Use <code>default</code>, <code>none</code>, <code>minimum</code>, or custom values as <code>top,right,bottom,left</code> in millimeters.",
     "color_type": "Color",
+    "icon_type": "Icon",
     "relation_type": "Relation",
     "versioning_limit": "Limits how many revisions this note keeps, overriding the global setting.",
     "llm_chat_home": "New AI chats are created as children of this note.",

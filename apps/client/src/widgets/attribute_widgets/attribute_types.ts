@@ -26,6 +26,7 @@ export const DEFINITION_TYPE_ICONS: Record<string, string> = {
     email: "bx bx-envelope",
     phone: "bx bx-phone",
     color: "bx bx-palette",
+    icon: "bx bx-star",
     [RELATION_DEFINITION_TYPE]: "bx bx-transfer"
 };
 

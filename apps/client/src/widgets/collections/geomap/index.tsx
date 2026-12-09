@@ -102,6 +102,13 @@ interface CollectionTimeDetail {
     updatedAt?: number;
 }
 
+/** The promoted fields that restyle a GeoDataCollection without touching its geometry. */
+const DISPLAY_ATTRIBUTE_SUFFIXES = [
+    "ShowIcon", "IconClass", "ShowName", "NameSize", "NameColor", "NameStyle",
+    "ShowFill", "FillColor", "FillOpacity", "ShowStroke", "StrokeColor", "StrokeWidth",
+    "StrokeOpacity", "StrokeDash"
+];
+
 interface LayerGroupConfig {
     name: string;
     values: string[];
@@ -290,10 +297,16 @@ export default function GeoView({
     // Attribute values are read straight from the notes, so changes made while the map is open
     // need a fresh render to be taken into account.
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        const displayPrefix = layerConfig?.displayAttributePrefix || "geoDisplay";
+        const displayNames = DISPLAY_ATTRIBUTE_SUFFIXES.flatMap((suffix) => [
+            `${displayPrefix}${suffix}`,
+            `label:${displayPrefix}${suffix}`
+        ]);
         const watched = [
             layerConfig?.layerAttribute,
             layerConfig?.timeFromAttribute,
-            layerConfig?.timeToAttribute
+            layerConfig?.timeToAttribute,
+            ...displayNames
         ].filter((name): name is string => !!name);
         if (!watched.length) return;
 

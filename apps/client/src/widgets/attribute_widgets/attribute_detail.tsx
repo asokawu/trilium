@@ -839,7 +839,8 @@ export const LABEL_TYPES = [
     { value: "url", title: t("attribute_detail.url") },
     { value: "email", title: t("attribute_detail.email") },
     { value: "phone", title: t("attribute_detail.phone") },
-    { value: "color", title: t("attribute_detail.color_type") }
+    { value: "color", title: t("attribute_detail.color_type") },
+    { value: "icon", title: t("attribute_detail.icon_type") }
 ].map((type) => ({ ...type, icon: DEFINITION_TYPE_ICONS[type.value] }));
 
 /**

@@ -12,7 +12,7 @@ import { useCommandTrigger } from "./react_utils";
 export interface ActionButtonProps extends Pick<
     HTMLAttributes<HTMLButtonElement>,
     "onClick" | "onAuxClick" | "onContextMenu" | "onBlur" | "style" | "aria-expanded"
-    | "aria-pressed" | "onClickCapture" | "onPointerDown" | "onPointerMove" | "onPointerUp"
+    | "aria-pressed" | "onClickCapture" | "onPointerDown" | "onPointerMove" | "onPointerUp" | "id"
     | "onPointerLeave" | "onPointerCancel" | "onPointerEnter" | "onFocus"
 > {
     text: string;

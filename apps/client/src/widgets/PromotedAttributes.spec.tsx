@@ -29,6 +29,13 @@ vi.mock("./attribute_widgets/relation_values_input", () => ({
     },
     RelationValueChips: () => null
 }));
+const iconPickerButton = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+vi.mock("./react/IconPickerButton", () => ({
+    IconPickerButton: (props: Record<string, unknown>) => {
+        iconPickerButton.current = props;
+        return <button id={props.id as string} className={`icon-picker-stub ${props.icon as string}`} />;
+    }
+}));
 
 // The grid follows the note the tab shows; the tests hand it one directly. The context object is
 // held stable: the grid rebuilds its cells when the context changes, told apart by identity.
@@ -491,6 +498,25 @@ describe("PromotedAttributesContent rendering", () => {
         const forId = container.querySelector("label[for]")?.getAttribute("for");
         const target = [ ...container.querySelectorAll("[id]") ].find((element) => element.id === forId);
         expect(target?.getAttribute("type")).toBe("color");
+    });
+
+    it("offers the built-in icon picker for an icon label", async () => {
+        const container = await renderCells(note, [
+            buildCell(note, { definition: { labelType: "icon" }, value: "bx bx-star", uniqueId: "icon" })
+        ]);
+
+        const button = container.querySelector<HTMLButtonElement>(".icon-picker-stub");
+        expect(button?.className).toContain("bx bx-star");
+        const forId = container.querySelector("label[for]")?.getAttribute("for");
+        expect(button?.id).toBe(forId);
+
+        await act(async () => (iconPickerButton.current?.onSelect as (value: string) => void)("bx bx-bug"));
+
+        expect(serverPutMock).toHaveBeenCalledWith(
+            `notes/${note.noteId}/attribute`,
+            { attributeId: "valueAttrId", type: "label", name: "myLabel", value: "bx bx-bug" },
+            "test-component"
+        );
     });
 
     it("renders an open-link button for url attributes and opens the current value", async () => {

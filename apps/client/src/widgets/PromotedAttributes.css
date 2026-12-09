@@ -56,6 +56,13 @@
     width: 120px;
 }
 
+/* The icon field wears the same grid button as the note icon, only small enough to sit in a
+   promoted attribute row beside its name. */
+.promoted-attribute-icon .note-icon-widget {
+    --note-icon-size: 18px;
+    --note-icon-container-padding-size: 4px;
+}
+
 /*
  * A label holding several values: one field carrying the whole set as chips, where the other kinds
  * carry a single box. Laid out as the group around a single field is — the same gap after the name,

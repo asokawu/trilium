@@ -15,6 +15,7 @@ import LabelValueInput, { useLabelValueSuggestions } from "./attribute_widgets/l
 import MultiValueInput from "./attribute_widgets/multi_value_input";
 import RelationValuesInput from "./attribute_widgets/relation_values_input";
 import { type Cell, usePromotedAttributeData } from "./promoted_attribute_cells";
+import { IconPickerButton } from "./react/IconPickerButton";
 import FormAutocomplete from "./react/FormAutocomplete";
 import { useUniqueName } from "./react/hooks/dom";
 import { useNoteContext } from "./react/hooks/note_context";
@@ -127,6 +128,21 @@ function LabelInput(props: CellProps & { inputId: string }) {
         "data-attribute-type": valueAttr.type,
         "data-attribute-name": valueAttr.name
     };
+
+    // An icon field names one of the built-in glyphs, so a grid of the real things is worth more
+    // than a box asking the reader to remember their class names.
+    if (labelType === "icon") {
+        return <div className="input-group promoted-attribute-icon">
+            <IconPickerButton
+                id={inputId}
+                icon={valueDraft || "bx bx-empty"}
+                title={definition.promotedAlias ?? valueName}
+                resetText={t("promoted_attributes.unset-field-placeholder")}
+                onSelect={commit}
+                onReset={() => commit("")}
+            />
+        </div>;
+    }
 
     // A text value commits on blur like the other types, so a picked suggestion only fills in the
     // draft.

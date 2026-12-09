@@ -7,7 +7,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../../../test/easy-froca";
-import { GEODATA_HIT_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
+import { GEODATA_HIT_PREFIX, GEODATA_LINE_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
 import GeoDataLayer from "./GeoDataLayer";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { parseTime } from "./time";
@@ -32,7 +32,7 @@ vi.mock("../../../services/icon_glyphs", () => ({
 
 function fakeMap() {
     const sources = new Map<string, { data: unknown; setData(data: unknown): void }>();
-    const layers = new Map<string, { filter?: unknown }>();
+    const layers = new Map<string, Record<string, unknown>>();
     const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
     const filterCalls: { id: string; filter: unknown }[] = [];
     const setDataCalls: string[] = [];
@@ -66,7 +66,7 @@ function fakeMap() {
         getLayer(id: string) {
             return layers.get(id);
         },
-        addLayer(layer: { id: string; filter?: unknown }) {
+        addLayer(layer: { id: string } & Record<string, unknown>) {
             layers.set(layer.id, { ...layer });
         },
         setFilter(id: string, filter: unknown) {
@@ -235,5 +235,19 @@ describe("GeoDataLayer", () => {
         expect(map.sources.get(sourceId)).toBe(source);
         expect(map.layers.get(hitId)).toBe(hit);
         expect(map.layers.get(hitId)?.filter).toBe(firstFilter);
+    });
+
+    it("paints the stroke with the configured dash pattern", () => {
+        const map = fakeMap();
+        const note = buildNote({
+            id: "geodata-note-4",
+            title: "GeoData collection",
+            "#geoDisplayStrokeDash": "dashed"
+        });
+        renderLayer(map, note, null, vi.fn());
+
+        const line = map.layers.get(`${GEODATA_LINE_PREFIX}geodata-note-4`);
+        const paint = line?.paint as Record<string, unknown> | undefined;
+        expect(paint?.["line-dasharray"]).toEqual([ 2, 2 ]);
     });
 });

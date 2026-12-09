@@ -30,6 +30,8 @@ export interface GeoDataFilterConfig {
     displayAttributePrefix: string;
 }
 
+export type GeoDataStrokeDash = "solid" | "dashed" | "dotted";
+
 export interface GeoDataDisplay {
     showIcon: boolean;
     iconClass: string;
@@ -44,6 +46,7 @@ export interface GeoDataDisplay {
     strokeColor: string | null;
     strokeWidth: number;
     strokeOpacity: number;
+    strokeDash: GeoDataStrokeDash;
 }
 
 export interface ParsedGeoData {
@@ -66,6 +69,15 @@ function number(value: unknown, fallback: number): number {
 
 function nameStyle(value: unknown): GeoDataDisplay["nameStyle"] {
     return value === "bold" || value === "italic" || value === "semibold" ? value : "regular";
+}
+
+function strokeDash(value: unknown, fallback: GeoDataStrokeDash = "solid"): GeoDataStrokeDash {
+    return value === "dashed" || value === "dotted" || value === "solid" ? value : fallback;
+}
+
+/** MapLibre's dash array is measured in line widths; no array means the line is solid. */
+export function strokeDashArray(dash: GeoDataStrokeDash): number[] | undefined {
+    return dash === "dashed" ? [ 2, 2 ] : dash === "dotted" ? [ 1, 2 ] : undefined;
 }
 
 function color(value: unknown): string | null {
@@ -94,7 +106,8 @@ function parseDisplay(raw: unknown): GeoDataDisplay {
         showStroke: bool(value.showStroke, true),
         strokeColor: color(value.strokeColor),
         strokeWidth: number(value.strokeWidth, 2),
-        strokeOpacity: opacity(value.strokeOpacity, 1)
+        strokeOpacity: opacity(value.strokeOpacity, 1),
+        strokeDash: strokeDash(value.strokeDash)
     };
 }
 
@@ -122,7 +135,8 @@ export function displayFromNote(note: FNote, config: GeoDataFilterConfig, base: 
         showStroke: bool(raw("ShowStroke", base.showStroke), base.showStroke),
         strokeColor: color(raw("StrokeColor", base.strokeColor)) ?? (label("StrokeColor") === "" ? null : base.strokeColor),
         strokeWidth: number(raw("StrokeWidth", base.strokeWidth), base.strokeWidth),
-        strokeOpacity: opacity(raw("StrokeOpacity", base.strokeOpacity), base.strokeOpacity)
+        strokeOpacity: opacity(raw("StrokeOpacity", base.strokeOpacity), base.strokeOpacity),
+        strokeDash: strokeDash(raw("StrokeDash", base.strokeDash), base.strokeDash)
     };
 }
 

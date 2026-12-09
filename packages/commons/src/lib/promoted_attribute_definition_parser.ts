@@ -7,7 +7,7 @@ import { filterAttributeName } from "./attribute_names.js";
  */
 export const LABEL_TYPES = [
     "text", "textarea", "number", "boolean", "select", "date", "datetime", "time", "url", "email",
-    "phone", "color"
+    "phone", "color", "icon"
 ] as const;
 
 export type LabelType = typeof LABEL_TYPES[number];

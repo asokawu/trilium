@@ -18,6 +18,7 @@ import {
     GEODATA_SOURCE_PREFIX,
     GEODATA_SYMBOL_PREFIX,
     parseGeoDataCollection,
+    strokeDashArray,
     type GeoDataFilterConfig,
     type ParsedGeoData
 } from "./geodata";
@@ -198,7 +199,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
     ], [ note.noteId ]);
     const display = useMemo(
         () => parsed ? displayFromNote(note, dataConfig, parsed.display) : null,
-        [ parsed, note, dataConfig ]
+        [ parsed, note, dataConfig, revision ]
     );
     const iconColor = features.length ? featureColor(features[0], dataConfig, DEFAULT_MARKER_COLOR) : DEFAULT_MARKER_COLOR;
     const iconClass = display?.iconClass ?? "";
@@ -210,6 +211,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         const sourceId = `${GEODATA_SOURCE_PREFIX}${note.noteId}`;
         const anchorSourceId = `${GEODATA_ANCHOR_SOURCE_PREFIX}${note.noteId}`;
         const [ symbolLayerId, hitLayerId, lineLayerId, fillLayerId ] = layerIds;
+        const dashArray = display ? strokeDashArray(display.strokeDash) : undefined;
         const colorProperty = [ "get", dataConfig.featureColorProperty ] as ExpressionSpecification;
         // An unset colour is stored as an empty string, which `coalesce` passes through as a real
         // value. MapLibre cannot parse it, so treat it as missing before falling back.
@@ -263,7 +265,8 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                         paint: {
                             "line-color": display.strokeColor ?? colorExpression,
                             "line-width": display.strokeWidth,
-                            "line-opacity": display.strokeOpacity
+                            "line-opacity": display.strokeOpacity,
+                            ...(dashArray ? { "line-dasharray": dashArray } : {})
                         }
                     });
                 }

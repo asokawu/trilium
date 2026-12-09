@@ -15,6 +15,8 @@ const loadIconPicker = () => import("./IconPicker");
 const preloadIconPicker = () => preloadLazyModule(loadIconPicker);
 
 export interface IconPickerButtonProps extends Pick<IconPickerProps, "onSelect" | "onReset" | "resetText"> {
+    /** The id of the button, so a field's label can name it. */
+    id?: string;
     /** The class the button wears, which is the icon it stands for, e.g. `bx bx-star`. */
     icon: string;
     /** What pressing it is for, worn as its tooltip and as the heading of the modal on a phone. */
@@ -53,13 +55,16 @@ export function IconPickerButton({ className, ...props }: IconPickerButtonProps)
 
 /** The picker under the button, as a desktop shows it. */
 function IconPickerDropdownButton({
-    icon, title, className, disabled, onSelect, onReset, resetText, onOpened, onClosed, backdrop
+    id, icon, title, className, disabled, onSelect, onReset, resetText, onOpened, onClosed, backdrop
 }: IconPickerButtonProps) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const [ pickerShown, setPickerShown ] = useState(false);
 
     return (
         <DropdownPanel
+            // The label outside a field names the toggle by this id, so it has to reach the
+            // button rather than the generated fallback used by an unnamed dropdown.
+            id={id}
             // The legacy class dresses the menu the picker sits in, which the themes and the
             // picker's own stylesheet reach through it.
             className={clsx("note-icon-widget", className)}
@@ -102,7 +107,7 @@ function IconPickerDropdownButton({
 
 /** The picker on a screen of its own, as a phone shows it. */
 function IconPickerModalButton({
-    icon, title, className, disabled, onSelect, onReset, resetText, onOpened, onClosed
+    id, icon, title, className, disabled, onSelect, onReset, resetText, onOpened, onClosed
 }: IconPickerButtonProps) {
     const [ modalShown, setModalShown ] = useState(false);
     // The modal is rendered from the first press on, and stays so it can animate closed.
@@ -111,6 +116,7 @@ function IconPickerModalButton({
     return (
         <div className={clsx("note-icon-widget", className)}>
             <ActionButton
+                id={id}
                 className="note-icon"
                 icon={icon}
                 text={title}
