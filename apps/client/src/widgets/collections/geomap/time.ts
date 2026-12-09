@@ -4,6 +4,8 @@
  * UTC timestamp here so the rest of the map never has to care which spelling it came from.
  */
 
+import type { ExpressionSpecification } from "maplibre-gl";
+
 const MS_PER_YEAR = 365.2425 * 24 * 60 * 60 * 1000;
 
 /** JavaScript's Date constructor treats 0–99 as 1900–1999, so years are set explicitly. */
@@ -75,4 +77,68 @@ export function isTimestampVisible(current: number, from: number | null, to: num
 
     const point = from ?? to as number;
     return Math.abs(current - point) <= windowMs;
+}
+
+interface TimeVisibilityOptions {
+    current: number | null;
+    from: number | null;
+    to: number | null;
+    windowMs: number;
+    untimedVisible: boolean;
+    /** Mirrors the existing rule: time filtering is active only when both bounds are configured. */
+    enabled?: boolean;
+    /** When set, the bound is read from this feature property instead of the constant above. */
+    fromProperty?: string;
+    toProperty?: string;
+}
+
+/**
+ * The map-expression twin of `isTimestampVisible`. Constant bounds describe the collection note;
+ * property bounds describe each feature. Keeping the test in an expression lets a time change call
+ * `setFilter` instead of rebuilding the source and all of its layers.
+ */
+export function timeVisibilityExpression(options: TimeVisibilityOptions): ExpressionSpecification {
+    const { current, from, to, windowMs, untimedVisible, enabled = true, fromProperty, toProperty } = options;
+    if (!enabled || current === null) return true as unknown as ExpressionSpecification;
+
+    const fromRef: unknown = fromProperty ? [ "get", fromProperty ] : from;
+    const toRef: unknown = toProperty ? [ "get", toProperty ] : to;
+    // A comparison of two bare numbers is classified as a legacy filter by MapLibre, even inside
+    // an expression. Wrapping constant bounds in `literal` keeps the whole filter expression-only.
+    const asExpression = (value: unknown): unknown => typeof value === "number" ? [ "literal", value ] : value;
+    const hasFrom: unknown = fromProperty ? [ "!=", fromRef, null ] : from !== null;
+    const hasTo: unknown = toProperty ? [ "!=", toRef, null ] : to !== null;
+
+    if (hasFrom === false && hasTo === false) {
+        return (untimedVisible ? true : false) as unknown as ExpressionSpecification;
+    }
+
+    const interval: unknown = hasFrom === false || hasTo === false
+        ? false
+        : [
+            "all",
+            hasFrom,
+            hasTo,
+            [ "<=", asExpression(fromRef), asExpression(toRef) ],
+            [ ">=", current, [ "-", fromRef, windowMs ] ],
+            [ "<=", current, [ "+", toRef, windowMs ] ]
+        ];
+    // `from` wins over `to` for a point, matching `isTimestampVisible`. A missing constant bound is
+    // left out of the `case` entirely: MapLibre type-checks every branch, and a literal `null`
+    // branch would make an otherwise numeric expression invalid.
+    const configuredFrom = !!fromProperty || from !== null;
+    const configuredTo = !!toProperty || to !== null;
+    const pointRef: unknown = !configuredFrom
+        ? toRef
+        : !configuredTo
+            ? fromRef
+            : [ "case", hasFrom, fromRef, toRef ];
+    const point: unknown = [
+        "all",
+        [ "any", hasFrom, hasTo ],
+        [ "<=", [ "abs", [ "-", current, pointRef ] ], windowMs ]
+    ];
+    const untimed: unknown = [ "all", [ "!", hasFrom ], [ "!", hasTo ] ];
+
+    return [ "any", interval, point, [ "all", untimed, untimedVisible ] ] as ExpressionSpecification;
 }

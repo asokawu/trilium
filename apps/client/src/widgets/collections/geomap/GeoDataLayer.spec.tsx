@@ -1,0 +1,175 @@
+/**
+ * A GeoDataCollection layer is installed once, then time changes only swap its MapLibre filters:
+ * the source and every layer stay in place so dragging the timeline does not tear the map down.
+ */
+import { render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { buildNote } from "../../../test/easy-froca";
+import { GEODATA_HIT_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
+import GeoDataLayer from "./GeoDataLayer";
+import { MapStyleLoaded, ParentMap } from "./map";
+import { parseTime } from "./time";
+
+const { GEOJSON } = vi.hoisted(() => ({
+    GEOJSON: JSON.stringify({
+        type: "FeatureCollection",
+        display: { showFill: true, showStroke: true, showIcon: false, showName: false },
+        features: [ {
+            type: "Feature",
+            properties: { id: "place-1", from: "2020", to: "2021" },
+            geometry: { type: "Point", coordinates: [ 0, 0 ] }
+        } ]
+    })
+}));
+
+vi.mock("maplibre-gl", () => ({ GeolocateControl: class {}, Popup: class {}, setWorkerUrl: vi.fn() }));
+vi.mock("../../react/hooks/note", () => ({ useNoteBlob: () => ({ blobId: "geodata-blob", content: GEOJSON }) }));
+vi.mock("../../../services/icon_glyphs", () => ({
+    renderIconImage: vi.fn(async () => "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")
+}));
+
+function fakeMap() {
+    const sources = new Map<string, { data: unknown; setData(data: unknown): void }>();
+    const layers = new Map<string, { filter?: unknown }>();
+    const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
+    const filterCalls: { id: string; filter: unknown }[] = [];
+    const removals: string[] = [];
+
+    return {
+        sources,
+        layers,
+        filterCalls,
+        removals,
+
+        on(type: string, listener: (...args: unknown[]) => void) {
+            listeners.set(type, [ ...(listeners.get(type) ?? []), listener ]);
+        },
+        off(type: string, listener: (...args: unknown[]) => void) {
+            listeners.set(type, (listeners.get(type) ?? []).filter((candidate) => candidate !== listener));
+        },
+        getSource(id: string) {
+            return sources.get(id);
+        },
+        addSource(id: string, source: { data: unknown }) {
+            sources.set(id, { ...source, setData(data: unknown) { sources.get(id)!.data = data; } });
+        },
+        getLayer(id: string) {
+            return layers.get(id);
+        },
+        addLayer(layer: { id: string; filter?: unknown }) {
+            layers.set(layer.id, { ...layer });
+        },
+        setFilter(id: string, filter: unknown) {
+            filterCalls.push({ id, filter });
+            const layer = layers.get(id);
+            if (layer) layer.filter = filter;
+        },
+        removeLayer(id: string) {
+            removals.push(`layer:${id}`);
+            layers.delete(id);
+        },
+        removeSource(id: string) {
+            removals.push(`source:${id}`);
+            sources.delete(id);
+        },
+        hasImage() {
+            return true;
+        },
+        addImage() {},
+        getLayersOrder() {
+            return [ ...layers.keys() ];
+        }
+    };
+}
+
+const CONFIG: GeoDataFilterConfig = {
+    layerAttribute: "geoLayer",
+    timeFromAttribute: "timeFrom",
+    timeToAttribute: "timeTo",
+    windowYears: 0,
+    untimedVisible: false,
+    groups: [],
+    dataCollectionAttribute: "geoDataCollection",
+    collectionTimeFromAttribute: "collectionFrom",
+    collectionTimeToAttribute: "collectionTo",
+    featureIdProperty: "id",
+    featureLayerProperty: "layer",
+    featureTimeFromProperty: "from",
+    featureTimeToProperty: "to",
+    featureTitleProperty: "name",
+    featureColorProperty: "color",
+    overrideAttribute: "geoOverrideFeature",
+    displayAttributePrefix: "geoDisplay"
+};
+
+describe("GeoDataLayer", () => {
+    let container: HTMLElement;
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+    });
+
+    afterEach(() => {
+        render(null, container);
+        container.remove();
+    });
+
+    function renderLayer(
+        map: ReturnType<typeof fakeMap>,
+        note: ReturnType<typeof buildNote>,
+        currentTime: number | null,
+        onSelectFeature: () => void
+    ) {
+        act(() => {
+            render(
+                <ParentMap.Provider value={map as never}>
+                    <MapStyleLoaded.Provider value={true}>
+                        <GeoDataLayer
+                            note={note}
+                            config={CONFIG}
+                            currentTime={currentTime}
+                            isDarkTheme={false}
+                            revision={1}
+                            onSelectFeature={onSelectFeature}
+                        />
+                    </MapStyleLoaded.Provider>
+                </ParentMap.Provider>,
+                container
+            );
+        });
+    }
+
+    it("swaps filters in place when the current time changes", () => {
+        const map = fakeMap();
+        const note = buildNote({
+            id: "geodata-note-1",
+            title: "GeoData collection",
+            "#collectionFrom": "2020",
+            "#collectionTo": "2021"
+        });
+        const onSelectFeature = vi.fn();
+        renderLayer(map, note, parseTime("2020"), onSelectFeature);
+
+        const sourceId = `${GEODATA_SOURCE_PREFIX}geodata-note-1`;
+        const hitId = `${GEODATA_HIT_PREFIX}geodata-note-1`;
+        const source = map.sources.get(sourceId);
+        const hit = map.layers.get(hitId);
+        const layerIds = [ ...map.layers.keys() ];
+        const firstFilter = hit?.filter;
+        expect(layerIds).toHaveLength(4);
+        expect(source).toBeDefined();
+        expect(hit).toBeDefined();
+
+        map.filterCalls.length = 0;
+        renderLayer(map, note, parseTime("2050"), onSelectFeature);
+
+        expect(map.filterCalls.map((call) => call.id).sort()).toEqual([ ...layerIds ].sort());
+        expect(map.removals).toEqual([]);
+        expect(map.sources.get(sourceId)).toBe(source);
+        expect(map.layers.get(hitId)).toBe(hit);
+        expect(map.layers.get(hitId)?.filter).not.toBe(firstFilter);
+    });
+});

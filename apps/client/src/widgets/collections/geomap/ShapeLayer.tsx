@@ -1,5 +1,5 @@
 import type { MapGeoJSONFeature, Map as MapLibreGLMap, Point } from "maplibre-gl";
-import { useContext, useEffect } from "preact/hooks";
+import { useContext, useEffect, useRef } from "preact/hooks";
 
 import froca from "../../../services/froca";
 import { trackHitLayers } from "./GpxTrack";
@@ -26,6 +26,8 @@ interface ShapeLayerProps {
     shape: GeoShape;
     /** The note's own color, which the shape is drawn in, as a track is. */
     color: string;
+    /** Whether this note passes the current layer/time filter. Layers stay installed when false. */
+    visible?: boolean;
 }
 
 /**
@@ -35,9 +37,13 @@ interface ShapeLayerProps {
  * line is drawn as its stroke alone, an area as a fill under the same stroke. A wide transparent
  * line over the boundary takes the pointer hits that select the shape (see {@link shapeHitLayers}).
  */
-export function ShapeLayer({ noteId, shape, color }: ShapeLayerProps) {
+export function ShapeLayer({ noteId, shape, color, visible = true }: ShapeLayerProps) {
     const parentMap = useContext(ParentMap);
     const styleLoaded = useContext(MapStyleLoaded);
+    // Style reloads re-add layers outside React, so they read the latest visibility from this ref.
+    const visibleRef = useRef(visible);
+    visibleRef.current = visible;
+    const visibility = visible ? "visible" : "none";
 
     // parseGeoShape() rebuilds the object on every render, so the effect compares the label
     // spelling instead, which is stable across parses.
@@ -56,6 +62,7 @@ export function ShapeLayer({ noteId, shape, color }: ShapeLayerProps) {
         // setStyle() wipes the shape for a URL-named vector style (keepAdditions cannot carry
         // what it never saw; see map.tsx), so every missing piece is re-added on each style load.
         function addShapeLayers() {
+            const initialVisibility = visibleRef.current ? "visible" : "none";
             try {
                 if (!map.getSource(sourceId)) {
                     map.addSource(sourceId, {
@@ -83,6 +90,7 @@ export function ShapeLayer({ noteId, shape, color }: ShapeLayerProps) {
                         id: fillLayerId,
                         type: "fill",
                         source: sourceId,
+                        layout: { visibility: initialVisibility },
                         paint: {
                             "fill-color": color,
                             "fill-opacity": 0.15
@@ -96,6 +104,7 @@ export function ShapeLayer({ noteId, shape, color }: ShapeLayerProps) {
                         type: "line",
                         source: sourceId,
                         layout: {
+                            visibility: initialVisibility,
                             // Otherwise a line doubling back meets its own corners as spikes
                             // and ends in a flat stub.
                             "line-join": "round",
@@ -117,6 +126,7 @@ export function ShapeLayer({ noteId, shape, color }: ShapeLayerProps) {
                         id: hitLayerId,
                         type: "line",
                         source: sourceId,
+                        layout: { visibility: initialVisibility },
                         paint: {
                             "line-color": color,
                             "line-opacity": 0,
@@ -154,6 +164,20 @@ export function ShapeLayer({ noteId, shape, color }: ShapeLayerProps) {
             }
         };
     }, [ parentMap, styleLoaded, noteId, shapeKey, color ]);
+
+    // A time/layer change only flips visibility; the source and its layers stay installed.
+    useEffect(() => {
+        if (!parentMap || !styleLoaded) return;
+        for (const layer of [
+            `${FILL_LAYER_PREFIX}${noteId}`,
+            `${STROKE_LAYER_PREFIX}${noteId}`,
+            `${HIT_LAYER_PREFIX}${noteId}`
+        ]) {
+            if (parentMap.getLayer(layer)) {
+                parentMap.setLayoutProperty(layer, "visibility", visibility);
+            }
+        }
+    }, [ parentMap, styleLoaded, noteId, visibility ]);
 
     return <div />;
 }

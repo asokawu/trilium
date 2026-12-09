@@ -19,7 +19,7 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GpxTrack, trackHitLayers } from "./GpxTrack";
+import { GpxTrack, trackHitLayers, trackSourceId } from "./GpxTrack";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { LABEL_PAINT, markerImageId } from "./Markers";
 
@@ -42,6 +42,7 @@ function fakeMap() {
         sources,
         layers,
         images,
+        layoutCalls: [] as { id: string; name: string; value: unknown }[],
         /** What `map.isStyleLoaded()` answers — false while the tiles are still coming in. */
         tilesLoaded: false,
 
@@ -82,6 +83,11 @@ function fakeMap() {
         },
         removeLayer(id: string) {
             layers.delete(id);
+        },
+        setLayoutProperty(id: string, name: string, value: unknown) {
+            this.layoutCalls.push({ id, name, value });
+            const layer = layers.get(id) as { layout?: Record<string, unknown> } | undefined;
+            if (layer) layer.layout = { ...(layer.layout ?? {}), [name]: value };
         },
 
         /** The style finishing, which is what `style.load` announces. */
@@ -150,8 +156,8 @@ describe("GpxTrack", () => {
     });
 
     /** Mounts the track under a map whose style has loaded (or not), as the context reports it. */
-    function renderTrack({ styleLoaded, gpx = TWO_SEGMENT_GPX, hideLabels = false, isDarkTheme = false }: {
-        styleLoaded: boolean; gpx?: string; hideLabels?: boolean; isDarkTheme?: boolean;
+    function renderTrack({ styleLoaded, gpx = TWO_SEGMENT_GPX, hideLabels = false, isDarkTheme = false, visible = true }: {
+        styleLoaded: boolean; gpx?: string; hideLabels?: boolean; isDarkTheme?: boolean; visible?: boolean;
     }) {
         act(() => {
             render(
@@ -165,6 +171,7 @@ describe("GpxTrack", () => {
                             iconClass={NOTE_ICON}
                             hideLabels={hideLabels}
                             isDarkTheme={isDarkTheme}
+                            visible={visible}
                         />
                     </MapStyleLoaded.Provider>
                 </ParentMap.Provider>,
@@ -487,5 +494,32 @@ describe("GpxTrack", () => {
 
         expect(map.layers.size).toBe(0);
         expect(map.sources.size).toBe(0);
+    });
+
+    it("flips visibility without rebuilding the source or layers when the filter changes", async () => {
+        map.loadStyle();
+        renderTrack({ styleLoaded: true });
+        await settle();
+        const source = map.sources.get(trackSourceId(NOTE_ID));
+        const line = layer("layer");
+        const hit = layer("hit");
+        map.layoutCalls.length = 0;
+
+        renderTrack({ styleLoaded: true, visible: false });
+
+        expect(map.sources.get(trackSourceId(NOTE_ID))).toBe(source);
+        expect(layer("layer")).toBe(line);
+        expect(layer("hit")).toBe(hit);
+        expect(map.layoutCalls).toEqual([
+            { id: `gpx-layer-${NOTE_ID}`, name: "visibility", value: "none" },
+            { id: `gpx-label-${NOTE_ID}`, name: "visibility", value: "none" },
+            { id: `gpx-hit-${NOTE_ID}`, name: "visibility", value: "none" },
+            { id: `gpx-marks-${NOTE_ID}`, name: "visibility", value: "none" }
+        ]);
+        expect((hit as { layout: Record<string, unknown> }).layout.visibility).toBe("none");
+
+        renderTrack({ styleLoaded: true, visible: true });
+        expect((hit as { layout: Record<string, unknown> }).layout.visibility).toBe("visible");
+        expect(map.sources.get(trackSourceId(NOTE_ID))).toBe(source);
     });
 });

@@ -52,6 +52,7 @@ function fakeMap() {
     return {
         sources,
         layers,
+        layoutCalls: [] as { id: string; name: string; value: unknown }[],
 
         on(type: string, listener: () => void) {
             listeners.set(type, [ ...(listeners.get(type) ?? []), listener ]);
@@ -78,6 +79,11 @@ function fakeMap() {
         },
         removeLayer(id: string) {
             layers.delete(id);
+        },
+        setLayoutProperty(id: string, name: string, value: unknown) {
+            this.layoutCalls.push({ id, name, value });
+            const layer = layers.get(id) as { layout?: Record<string, unknown> } | undefined;
+            if (layer) layer.layout = { ...(layer.layout ?? {}), [name]: value };
         },
         /** The style's layers in the order they were added, which is how the hit layers are found. */
         getLayersOrder() {
@@ -119,12 +125,12 @@ describe("ShapeLayer", () => {
         container.remove();
     });
 
-    function renderShape(shape: GeoShape, { styleLoaded = true } = {}) {
+    function renderShape(shape: GeoShape, { styleLoaded = true, visible = true } = {}) {
         act(() => {
             render(
                 <ParentMap.Provider value={map as never}>
                     <MapStyleLoaded.Provider value={styleLoaded}>
-                        <ShapeLayer noteId={NOTE_ID} shape={shape} color="purple" />
+                        <ShapeLayer noteId={NOTE_ID} shape={shape} color="purple" visible={visible} />
                     </MapStyleLoaded.Provider>
                 </ParentMap.Provider>,
                 container
@@ -229,6 +235,31 @@ describe("ShapeLayer", () => {
         act(() => map.switchStyle());
         expect(map.sources.has(shapeSourceId(NOTE_ID))).toBe(true);
         expect(map.layers.has(`shape-stroke-${NOTE_ID}`)).toBe(true);
+    });
+
+    it("flips visibility without rebuilding the source or layers when the filter changes", () => {
+        map.loadStyle();
+        renderShape(LINE);
+        const source = map.sources.get(shapeSourceId(NOTE_ID));
+        const stroke = map.layers.get(`shape-stroke-${NOTE_ID}`);
+        const hit = map.layers.get(`shape-hit-${NOTE_ID}`);
+        map.layoutCalls.length = 0;
+
+        renderShape(LINE, { visible: false });
+
+        expect(map.sources.get(shapeSourceId(NOTE_ID))).toBe(source);
+        expect(map.layers.get(`shape-stroke-${NOTE_ID}`)).toBe(stroke);
+        expect(map.layers.get(`shape-hit-${NOTE_ID}`)).toBe(hit);
+        expect(map.layoutCalls).toEqual([
+            { id: `shape-fill-${NOTE_ID}`, name: "visibility", value: "none" },
+            { id: `shape-stroke-${NOTE_ID}`, name: "visibility", value: "none" },
+            { id: `shape-hit-${NOTE_ID}`, name: "visibility", value: "none" }
+        ].filter((call) => map.layers.has(call.id)));
+        expect((hit as { layout: Record<string, unknown> }).layout.visibility).toBe("none");
+
+        renderShape(LINE, { visible: true });
+        expect((hit as { layout: Record<string, unknown> }).layout.visibility).toBe("visible");
+        expect(map.sources.get(shapeSourceId(NOTE_ID))).toBe(source);
     });
 });
 

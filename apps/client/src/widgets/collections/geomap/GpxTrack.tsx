@@ -1,5 +1,5 @@
 import type { FilterSpecification, Map as MapLibreGLMap } from "maplibre-gl";
-import { useContext, useEffect } from "preact/hooks";
+import { useContext, useEffect, useRef } from "preact/hooks";
 
 import { childText, GPX_MIME, type GpxTrackLines, readCoordinates, readTrackLines } from "../../../services/gpx";
 import { MapStyleLoaded, ParentMap } from "./map";
@@ -24,6 +24,8 @@ export interface GpxTrackProps {
     isDarkTheme?: boolean;
     /** Whether the map's titles are hidden (`#map:hideLabels`), the track's names among them. */
     hideLabels?: boolean;
+    /** Whether this note passes the current layer/time filter. Layers stay installed when false. */
+    visible?: boolean;
 }
 
 /**
@@ -72,9 +74,13 @@ const MARKS_ONLY: FilterSpecification = [ "==", [ "geometry-type" ], "Point" ];
  * the note's own menu (see ContextMenus) — a line three pixels wide being nearly impossible to hit
  * otherwise.
  */
-export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDarkTheme, hideLabels }: GpxTrackProps) {
+export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDarkTheme, hideLabels, visible = true }: GpxTrackProps) {
     const parentMap = useContext(ParentMap);
     const styleLoaded = useContext(MapStyleLoaded);
+    // Style reloads re-add layers outside React, so they read the latest visibility from this ref.
+    const visibleRef = useRef(visible);
+    visibleRef.current = visible;
+    const visibility = visible ? "visible" : "none";
 
     useEffect(() => {
         if (!parentMap) return;
@@ -109,6 +115,7 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
         // calls this again, against a style that will have it.
         function addTrackLayers() {
             if (tracks.length === 0 && marks.length === 0) return;
+            const initialVisibility = visibleRef.current ? "visible" : "none";
 
             try {
                 if (!map.getSource(sourceId)) {
@@ -152,6 +159,7 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                             source: sourceId,
                             filter: LINES_ONLY,
                             layout: {
+                                visibility: initialVisibility,
                                 // Otherwise a track doubling back on itself meets its own corners as
                                 // spikes, and every segment ends in a flat stub.
                                 "line-join": "round",
@@ -174,6 +182,7 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                             type: "line",
                             source: sourceId,
                             filter: LINES_ONLY,
+                            layout: { visibility: initialVisibility },
                             paint: {
                                 "line-color": color,
                                 "line-opacity": 0,
@@ -192,6 +201,7 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                             source: sourceId,
                             filter: LINES_ONLY,
                             layout: {
+                                visibility: initialVisibility,
                                 "symbol-placement": "line",
                                 "text-field": [ "get", "name" ],
                                 // The fontstack the styles carry glyphs for — the same one the
@@ -234,6 +244,7 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                             source: sourceId,
                             filter: MARKS_ONLY,
                             layout: {
+                                visibility: initialVisibility,
                                 "icon-image": [ "get", "icon" ],
                                 "icon-size": 1,
                                 "icon-anchor": "bottom",
@@ -295,6 +306,21 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
             }
         };
     }, [ parentMap, styleLoaded, noteId, title, gpxXmlString, color, iconClass, isDarkTheme, hideLabels ]);
+
+    // A time/layer change only flips visibility; the source and its layers stay installed.
+    useEffect(() => {
+        if (!parentMap || !styleLoaded) return;
+        for (const layer of [
+            `gpx-layer-${noteId}`,
+            `gpx-label-${noteId}`,
+            `${HIT_LAYER_PREFIX}${noteId}`,
+            `${MARKS_LAYER_PREFIX}${noteId}`
+        ]) {
+            if (parentMap.getLayer(layer)) {
+                parentMap.setLayoutProperty(layer, "visibility", visibility);
+            }
+        }
+    }, [ parentMap, styleLoaded, noteId, visibility ]);
 
     return <div />;
 }

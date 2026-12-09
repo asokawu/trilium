@@ -233,6 +233,10 @@ export default function GeoView({
     const filteredNotes = layerConfig && filterActive
         ? plainNotes.filter((candidate) => isNoteVisible(candidate, layerConfig, currentTime))
         : plainNotes;
+    // Map layers stay mounted across time changes: filteredNotes drives the side pane and camera,
+    // while the layers below only receive a visibility flag and flip it in place.
+    const isMapNoteVisible = (candidate: FNote) =>
+        !layerConfig || !filterActive || isNoteVisible(candidate, layerConfig, currentTime);
     const toggleLayerGroup = useCallback((index: number) => {
         if (!layerConfig) return;
         const groups = layerConfig.groups.map((group, groupIndex) => groupIndex === index
@@ -750,8 +754,8 @@ export default function GeoView({
                     open the note themselves — the two would otherwise both answer the same click,
                     raising the quick editor over the pane that had just opened behind it. */}
                 <Markers notes={filteredNotes} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} clustered={clustered} placing={!!placement} opensNotes={false} selectedNoteId={selection?.noteId ?? null} />
-                {isGeo && filteredNotes.map(note => <NoteGpxTrackWrapper key={note.noteId} note={note} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} />)}
-                {filteredNotes.map(note => <NoteShapeWrapper key={note.noteId} note={note} />)}
+                {isGeo && plainNotes.map(note => <NoteGpxTrackWrapper key={note.noteId} note={note} visible={isMapNoteVisible(note)} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} />)}
+                {plainNotes.map(note => <NoteShapeWrapper key={note.noteId} note={note} visible={isMapNoteVisible(note)} />)}
                 {layerConfig && isGeo && collectionNotes.map(collection => <GeoDataLayer
                     key={collection.noteId}
                     note={collection}
@@ -1077,17 +1081,17 @@ function useLayerData(note: FNote, image: { url: string; space: ImageSpace } | u
  * Only tracks are rendered a component apiece: a note that merely carries a location is drawn into
  * the shared symbol layer instead (see {@link Markers}).
  */
-function NoteGpxTrackWrapper({ note, hideLabels, isDarkTheme }: { note: FNote, hideLabels: boolean, isDarkTheme: boolean }) {
+function NoteGpxTrackWrapper({ note, visible, hideLabels, isDarkTheme }: { note: FNote, visible: boolean, hideLabels: boolean, isDarkTheme: boolean }) {
     const mime = useNoteProperty(note, "mime");
 
     if (mime !== GPX_MIME) {
         return null;
     }
 
-    return <NoteGpxTrack note={note} hideLabels={hideLabels} isDarkTheme={isDarkTheme} />;
+    return <NoteGpxTrack note={note} visible={visible} hideLabels={hideLabels} isDarkTheme={isDarkTheme} />;
 }
 
-function NoteGpxTrack({ note, hideLabels, isDarkTheme }: { note: FNote, hideLabels?: boolean, isDarkTheme?: boolean }) {
+function NoteGpxTrack({ note, visible, hideLabels, isDarkTheme }: { note: FNote, visible: boolean, hideLabels?: boolean, isDarkTheme?: boolean }) {
     const [ xmlString, setXmlString ] = useState<string>();
     const blob = useNoteBlob(note);
 
@@ -1120,6 +1124,7 @@ function NoteGpxTrack({ note, hideLabels, isDarkTheme }: { note: FNote, hideLabe
         iconClass={note.getIcon()}
         isDarkTheme={isDarkTheme}
         hideLabels={hideLabels}
+        visible={visible}
     />;
 }
 
@@ -1128,7 +1133,7 @@ function NoteGpxTrack({ note, hideLabels, isDarkTheme }: { note: FNote, hideLabe
  * parsed draws nothing, as a note with no shape does: the label is user-editable like any other,
  * and a map is no place to report a parse error.
  */
-function NoteShapeWrapper({ note }: { note: FNote }) {
+function NoteShapeWrapper({ note, visible }: { note: FNote, visible: boolean }) {
     const space = useContext(MapSpaceContext);
     const [ shapeValue ] = useNoteLabelByName(note, space.shapeAttribute);
     const [ color ] = useNoteLabel(note, "color");
@@ -1142,6 +1147,7 @@ function NoteShapeWrapper({ note }: { note: FNote }) {
         noteId={note.noteId}
         shape={shape}
         color={color ?? DEFAULT_MARKER_COLOR}
+        visible={visible}
     />;
 }
 

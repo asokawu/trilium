@@ -1,5 +1,5 @@
-import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
-import { useContext, useEffect, useMemo } from "preact/hooks";
+import type { ExpressionSpecification, FilterSpecification, GeoJSONSource } from "maplibre-gl";
+import { useContext, useEffect, useMemo, useRef } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
 import { useNoteBlob } from "../../react/hooks/note";
@@ -22,6 +22,7 @@ import {
     type GeoDataFilterConfig,
     type ParsedGeoData
 } from "./geodata";
+import { parseTime, timeVisibilityExpression, windowYearsToMs } from "./time";
 
 interface GeoDataLayerProps {
     note: FNote;
@@ -39,6 +40,25 @@ const FONT_STYLES: Record<ParsedGeoData["display"]["nameStyle"], string[]> = {
     semibold: [ "Open Sans Semibold" ]
 };
 
+// Numeric mirrors of the configured time labels. Parsed once with the data, so a time change never
+// rewrites the source - it only swaps a MapLibre filter expression.
+const TIME_FROM_PROPERTY = "__geodataTimeFrom";
+const TIME_TO_PROPERTY = "__geodataTimeTo";
+
+function withTimeProperties(
+    feature: GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>>,
+    config: GeoDataFilterConfig
+): GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>> {
+    const properties = { ...(feature.properties ?? {}) };
+    const from = config.featureTimeFromProperty ? parseTime(properties[config.featureTimeFromProperty]) : null;
+    const to = config.featureTimeToProperty ? parseTime(properties[config.featureTimeToProperty]) : null;
+    if (from === null) delete properties[TIME_FROM_PROPERTY];
+    else properties[TIME_FROM_PROPERTY] = from;
+    if (to === null) delete properties[TIME_TO_PROPERTY];
+    else properties[TIME_TO_PROPERTY] = to;
+    return { ...feature, properties };
+}
+
 /**
  * Draws one parsed GeoDataCollection note: one source for its geometry and one for label anchors,
  * rather than a source and a set of layers per feature.
@@ -51,16 +71,67 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         () => parseGeoDataCollection(note.noteId, blob?.blobId ?? "", blob?.content),
         [ note.noteId, blob?.blobId, blob?.content ]
     );
-    const visibleCollection = parsed && isCollectionVisible(note, config, currentTime);
+    const layerVisible = parsed && isCollectionVisible(note, config, null);
+    const collectionTimes = useMemo(() => ({
+        from: config.collectionTimeFromAttribute ? parseTime(note.getLabelValue(config.collectionTimeFromAttribute)) : null,
+        to: config.collectionTimeToAttribute ? parseTime(note.getLabelValue(config.collectionTimeToAttribute)) : null
+    }), [ note, config.collectionTimeFromAttribute, config.collectionTimeToAttribute ]);
     const features = useMemo(
-        () => parsed && visibleCollection
-            ? parsed.features.filter((feature) => isFeatureVisible(feature, config, currentTime))
+        () => parsed && layerVisible
+            ? parsed.features
+                .filter((feature) => isFeatureVisible(feature, config, null))
+                .map((feature) => withTimeProperties(feature, config))
             : [],
-        [ parsed, visibleCollection, config, currentTime ]
+        [ parsed, layerVisible, config ]
     );
     const geometry = useMemo(() => ({ type: "FeatureCollection" as const, features }), [ features ]);
     const anchors = useMemo(() => anchorFeatures(features, config), [ features, config ]);
     const featuresKey = useMemo(() => features.map((feature) => featureId(feature, config) ?? "").join("|"), [ features, config ]);
+    const timeFilter = useMemo(() => {
+        const windowMs = windowYearsToMs(config.windowYears);
+        return [
+            // A top-level `all` is also a legacy filter operator; MapLibre would try the old parser
+            // and warn about mixing syntaxes. `case` is expression-only, so it forces expression mode.
+            "case",
+            [
+                "all",
+                timeVisibilityExpression({
+                    current: currentTime,
+                    from: collectionTimes.from,
+                    to: collectionTimes.to,
+                    windowMs,
+                    untimedVisible: config.untimedVisible,
+                    enabled: !!(config.collectionTimeFromAttribute && config.collectionTimeToAttribute)
+                }),
+                timeVisibilityExpression({
+                    current: currentTime,
+                    from: null,
+                    to: null,
+                    windowMs,
+                    untimedVisible: config.untimedVisible,
+                    enabled: !!(config.featureTimeFromProperty && config.featureTimeToProperty),
+                    fromProperty: config.featureTimeFromProperty ? TIME_FROM_PROPERTY : undefined,
+                    toProperty: config.featureTimeToProperty ? TIME_TO_PROPERTY : undefined
+                })
+            ],
+            true,
+            false
+        ] as ExpressionSpecification;
+    }, [
+        currentTime, collectionTimes, config.windowYears, config.untimedVisible,
+        config.collectionTimeFromAttribute, config.collectionTimeToAttribute,
+        config.featureTimeFromProperty, config.featureTimeToProperty
+    ]);
+    // The install effect reads this ref, so a style reload re-applies the latest time filter without
+    // making the filter part of the source/layer effect's dependencies.
+    const filterRef = useRef<FilterSpecification>(timeFilter);
+    filterRef.current = timeFilter;
+    const layerIds = useMemo(() => [
+        `${GEODATA_SYMBOL_PREFIX}${note.noteId}`,
+        `${GEODATA_HIT_PREFIX}${note.noteId}`,
+        `${GEODATA_LINE_PREFIX}${note.noteId}`,
+        `${GEODATA_FILL_PREFIX}${note.noteId}`
+    ], [ note.noteId ]);
     const display = useMemo(
         () => parsed ? displayFromNote(note, config, parsed.display) : null,
         [ parsed, note, config ]
@@ -74,10 +145,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
 
         const sourceId = `${GEODATA_SOURCE_PREFIX}${note.noteId}`;
         const anchorSourceId = `${GEODATA_ANCHOR_SOURCE_PREFIX}${note.noteId}`;
-        const fillLayerId = `${GEODATA_FILL_PREFIX}${note.noteId}`;
-        const lineLayerId = `${GEODATA_LINE_PREFIX}${note.noteId}`;
-        const hitLayerId = `${GEODATA_HIT_PREFIX}${note.noteId}`;
-        const symbolLayerId = `${GEODATA_SYMBOL_PREFIX}${note.noteId}`;
+        const [ symbolLayerId, hitLayerId, lineLayerId, fillLayerId ] = layerIds;
         const colorProperty = [ "get", config.featureColorProperty ] as ExpressionSpecification;
         // An unset colour is stored as an empty string, which `coalesce` passes through as a real
         // value. MapLibre cannot parse it, so treat it as missing before falling back.
@@ -114,6 +182,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                         id: fillLayerId,
                         type: "fill",
                         source: sourceId,
+                        filter: filterRef.current,
                         paint: {
                             "fill-color": display.fillColor ?? colorExpression,
                             "fill-opacity": display.fillOpacity
@@ -125,6 +194,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                         id: lineLayerId,
                         type: "line",
                         source: sourceId,
+                        filter: filterRef.current,
                         layout: { "line-join": "round", "line-cap": "round" },
                         paint: {
                             "line-color": display.strokeColor ?? colorExpression,
@@ -138,6 +208,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                         id: hitLayerId,
                         type: "line",
                         source: sourceId,
+                        filter: filterRef.current,
                         paint: { "line-color": "#000", "line-opacity": 0, "line-width": 12 }
                     });
                 }
@@ -147,6 +218,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                         id: symbolLayerId,
                         type: "symbol",
                         source: anchorSourceId,
+                        filter: filterRef.current,
                         layout: {
                             "icon-image": iconImageId,
                             "icon-size": 1,
@@ -182,7 +254,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         return () => {
             map.off("style.load", install);
             map.off("click", [ hitLayerId, symbolLayerId ], onClick);
-            for (const layer of [ symbolLayerId, hitLayerId, lineLayerId, fillLayerId ]) {
+            for (const layer of layerIds) {
                 if (map.getLayer(layer)) map.removeLayer(layer);
             }
             for (const source of [ anchorSourceId, sourceId ]) {
@@ -190,9 +262,18 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
             }
         };
     }, [
-        map, styleLoaded, parsed, featuresKey, geometry, anchors, note.noteId, config, iconImageId,
+        map, styleLoaded, parsed, featuresKey, geometry, anchors, note.noteId, layerIds, config, iconImageId,
         iconColor, iconClass, display, isDarkTheme, onSelectFeature, revision
     ]);
+
+    // Time changes only swap the filter; the sources and layers stay installed. This effect runs
+    // after the install effect, so freshly added layers immediately get the current time filter.
+    useEffect(() => {
+        if (!map || !styleLoaded || !features.length) return;
+        for (const layer of layerIds) {
+            if (map.getLayer(layer)) map.setFilter(layer, timeFilter);
+        }
+    }, [ map, styleLoaded, features.length, layerIds, timeFilter ]);
 
     return null;
 }
