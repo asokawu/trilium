@@ -37,14 +37,10 @@ export type GeoDataStrokeDash = "solid" | "dashed" | "dotted";
 export interface GeoDataDisplay {
     showIcon: boolean;
     iconClass: string;
-    iconOffsetX: number;
-    iconOffsetY: number;
     showName: boolean;
     nameSize: number;
     nameColor: string | null;
     nameStyle: "regular" | "bold" | "italic" | "semibold";
-    nameOffsetX: number;
-    nameOffsetY: number;
     showFill: boolean;
     fillColor: string | null;
     fillOpacity: number;
@@ -71,13 +67,6 @@ function bool(value: unknown, fallback: boolean): boolean {
 function number(value: unknown, fallback: number): number {
     const parsed = typeof value === "number" ? value : Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-/** Like number(), but zero and negative offsets are meaningful for icon/text offsets. */
-function signedNumber(value: unknown, fallback: number): number {
-    if (value === undefined || value === null || value === "") return fallback;
-    const parsed = typeof value === "number" ? value : Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 function nameStyle(value: unknown): GeoDataDisplay["nameStyle"] {
@@ -109,14 +98,10 @@ function parseDisplay(raw: unknown): GeoDataDisplay {
     return {
         showIcon: bool(value.showIcon, false),
         iconClass: typeof value.iconClass === "string" ? value.iconClass.trim() : "",
-        iconOffsetX: signedNumber(value.iconOffsetX, 0),
-        iconOffsetY: signedNumber(value.iconOffsetY, 0),
         showName: bool(value.showName, false),
         nameSize: number(value.nameSize, 12),
         nameColor: color(value.nameColor),
         nameStyle: nameStyle(value.nameStyle),
-        nameOffsetX: signedNumber(value.nameOffsetX, 0),
-        nameOffsetY: signedNumber(value.nameOffsetY, 0),
         showFill: bool(value.showFill, true),
         fillColor: color(value.fillColor),
         fillOpacity: opacity(value.fillOpacity, 0.15),
@@ -142,14 +127,10 @@ export function displayFromNote(note: FNote, config: GeoDataFilterConfig, base: 
     return {
         showIcon: bool(raw("ShowIcon", base.showIcon), base.showIcon),
         iconClass: label("IconClass") === undefined ? base.iconClass : (label("IconClass") ?? "").trim(),
-        iconOffsetX: signedNumber(raw("IconOffsetX", base.iconOffsetX), base.iconOffsetX),
-        iconOffsetY: signedNumber(raw("IconOffsetY", base.iconOffsetY), base.iconOffsetY),
         showName: bool(raw("ShowName", base.showName), base.showName),
         nameSize: number(raw("NameSize", base.nameSize), base.nameSize),
         nameColor: color(raw("NameColor", base.nameColor)) ?? (label("NameColor") === "" ? null : base.nameColor),
         nameStyle: nameStyle(raw("NameStyle", base.nameStyle)),
-        nameOffsetX: signedNumber(raw("NameOffsetX", base.nameOffsetX), base.nameOffsetX),
-        nameOffsetY: signedNumber(raw("NameOffsetY", base.nameOffsetY), base.nameOffsetY),
         showFill: bool(raw("ShowFill", base.showFill), base.showFill),
         fillColor: color(raw("FillColor", base.fillColor)) ?? (label("FillColor") === "" ? null : base.fillColor),
         fillOpacity: opacity(raw("FillOpacity", base.fillOpacity), base.fillOpacity),
