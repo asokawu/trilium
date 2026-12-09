@@ -339,10 +339,13 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                             "icon-image": iconImageId,
                             "icon-size": 1,
                             "icon-allow-overlap": true,
+                            "icon-ignore-placement": true,
                             "text-field": showName ? [ "get", "name" ] : "",
                             "text-font": FONT_STYLES[display?.nameStyle ?? "regular"],
                             "text-size": display?.nameSize ?? 12,
                             "text-anchor": "top",
+                            "text-allow-overlap": true,
+                            "text-ignore-placement": true,
                             "text-optional": true,
                             "text-padding": 4
                         },
