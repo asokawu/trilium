@@ -217,6 +217,10 @@ export default function GeoView({
     const layerConfig = useMemo(() => parseLayerConfig(layerConfigValue), [ layerConfigValue ]);
     const [ currentTime, setCurrentYear ] = useState<number | null>(null);
     const latestTimeEvent = useRef(0);
+    // The note selected in another collection view stays visible even when the current time or
+    // layer filter would hide it: the selection has to be locatable in one step, before the time
+    // event has had a chance to re-render the map.
+    const [ pinnedNoteId, setPinnedNoteId ] = useState<string | null>(null);
     const [ filterRevision, setFilterRevision ] = useState(0);
     const imageMap = useImageMap(note);
     const image = imageMap.status === "image" ? imageMap : undefined;
@@ -238,12 +242,12 @@ export default function GeoView({
     const collectionNotes = notes.filter((candidate) => candidate.hasLabel(layerConfig?.dataCollectionAttribute ?? "geoDataCollection"));
     const plainNotes = notes.filter((candidate) => !collectionNotes.includes(candidate));
     const filteredNotes = layerConfig && filterActive
-        ? plainNotes.filter((candidate) => isNoteVisible(candidate, layerConfig, currentTime))
+        ? plainNotes.filter((candidate) => candidate.noteId === pinnedNoteId || isNoteVisible(candidate, layerConfig, currentTime))
         : plainNotes;
     // Map layers stay mounted across time and layer-group changes: filteredNotes drives the side
     // pane and camera, while the layers below only swap their MapLibre filter in place.
     const isMapNoteVisible = (candidate: FNote) =>
-        !layerConfig || !filterActive || isNoteVisible(candidate, layerConfig, currentTime);
+        candidate.noteId === pinnedNoteId || !layerConfig || !filterActive || isNoteVisible(candidate, layerConfig, currentTime);
     const toggleLayerGroup = useCallback((index: number) => {
         if (!layerConfig) return;
         const groups = layerConfig.groups.map((group, groupIndex) => groupIndex === index
@@ -384,6 +388,9 @@ export default function GeoView({
 
     /** Internal selection path: update the map first, then let the other views follow. */
     const selectNoteAndBroadcast = useCallback((next: PaneSelection | null, focus = false) => {
+        // Keep the visible set in step with this view's own selection too: closing the pane drops
+        // the pinned note, and clicking a marker pins the one that is now selected.
+        setPinnedNoteId(next?.noteId ?? null);
         selectNote(next);
         broadcastSelection(next, focus);
     }, [ selectNote, broadcastSelection ]);
@@ -637,13 +644,15 @@ export default function GeoView({
             if (!detail || detail.source === "geomap") return;
             if (detail.scopeKey && detail.scopeKey !== note.noteId) return;
 
+            // Pin the note first: it becomes visible to the pane on the next render, even if the
+            // current time or layer filter would hide it. That lets a double-click locate a note in
+            // one step, without waiting for the time event to re-render the map.
+            setPinnedNoteId(detail.noteId || null);
             const target = detail.noteId
-                ? filteredNotes.find((candidate) => candidate.noteId === detail.noteId && standsOnMap(candidate, space))
+                ? plainNotes.find((candidate) => candidate.noteId === detail.noteId && standsOnMap(candidate, space))
                 : undefined;
             // A note that does not stand on this map has no marker to select. Closing the pane here
-            // would broadcast a null selection back to the views and undo their choice; the map
-            // simply stays where it was instead. The pane is given filteredNotes, so the lookup has
-            // to use the same set or it would name a note the pane immediately closes over.
+            // would broadcast a null selection back to the views and undo their choice.
             if (detail.noteId && !target) return;
 
             selectNote(target ? { noteId: target.noteId, cameraFocus: !!detail.focus } : null);
@@ -651,7 +660,7 @@ export default function GeoView({
 
         window.addEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
         return () => window.removeEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
-    }, [ note, filteredNotes, space, onOpenNote, selectNote ]);
+    }, [ note, plainNotes, space, onOpenNote, selectNote ]);
 
     // A double-click on a marker means "select and focus" everywhere. Stopping the event in the
     // capture phase keeps MapLibre's default double-click zoom from changing the camera scale.
