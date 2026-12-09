@@ -5,8 +5,10 @@ import { isTimestampVisible, parseTime } from "./time";
 
 export const GEODATA_SOURCE_PREFIX = "geodata-source-";
 export const GEODATA_ANCHOR_SOURCE_PREFIX = "geodata-anchor-source-";
+export const GEODATA_BOUNDARY_SOURCE_PREFIX = "geodata-boundary-source-";
 export const GEODATA_FILL_PREFIX = "geodata-fill-";
 export const GEODATA_LINE_PREFIX = "geodata-line-";
+export const GEODATA_BOUNDARY_PREFIX = "geodata-boundary-";
 export const GEODATA_HIT_PREFIX = "geodata-hit-";
 export const GEODATA_SYMBOL_PREFIX = "geodata-symbol-";
 

@@ -7,12 +7,12 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../../../test/easy-froca";
-import { GEODATA_HIT_PREFIX, GEODATA_LINE_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
+import { GEODATA_BOUNDARY_PREFIX, GEODATA_BOUNDARY_SOURCE_PREFIX, GEODATA_HIT_PREFIX, GEODATA_LINE_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
 import GeoDataLayer from "./GeoDataLayer";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { parseTime } from "./time";
 
-const { GEOJSON } = vi.hoisted(() => ({
+const { GEOJSON, blobState } = vi.hoisted(() => ({
     GEOJSON: JSON.stringify({
         type: "FeatureCollection",
         display: { showFill: true, showStroke: true, showIcon: false, showName: false },
@@ -21,11 +21,29 @@ const { GEOJSON } = vi.hoisted(() => ({
             properties: { id: "place-1", layer: "A", from: "2020", to: "2021" },
             geometry: { type: "Point", coordinates: [ 0, 0 ] }
         } ]
-    })
+    }),
+    blobState: { content: "" }
 }));
 
+const POLYGONS = JSON.stringify({
+    type: "FeatureCollection",
+    display: { showFill: true, showStroke: true, showIcon: false, showName: false },
+    features: [
+        {
+            type: "Feature",
+            properties: { id: "region-1", layer: "region", from: "2020", to: "2021" },
+            geometry: { type: "Polygon", coordinates: [ [ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ] ] ] }
+        },
+        {
+            type: "Feature",
+            properties: { id: "region-2", layer: "region", from: "2020", to: "2021" },
+            geometry: { type: "Polygon", coordinates: [ [ [ 1, 0 ], [ 2, 0 ], [ 2, 1 ], [ 1, 1 ], [ 1, 0 ] ] ] }
+        }
+    ]
+});
+
 vi.mock("maplibre-gl", () => ({ GeolocateControl: class {}, Popup: class {}, setWorkerUrl: vi.fn() }));
-vi.mock("../../react/hooks/note", () => ({ useNoteBlob: () => ({ blobId: "geodata-blob", content: GEOJSON }) }));
+vi.mock("../../react/hooks/note", () => ({ useNoteBlob: () => ({ blobId: "geodata-blob", content: blobState.content }) }));
 vi.mock("../../../services/icon_glyphs", () => ({
     renderIconImage: vi.fn(async () => "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")
 }));
@@ -116,6 +134,7 @@ describe("GeoDataLayer", () => {
     let container: HTMLElement;
 
     beforeEach(() => {
+        blobState.content = GEOJSON;
         container = document.createElement("div");
         document.body.appendChild(container);
     });
@@ -249,5 +268,40 @@ describe("GeoDataLayer", () => {
         const line = map.layers.get(`${GEODATA_LINE_PREFIX}geodata-note-4`);
         const paint = line?.paint as Record<string, unknown> | undefined;
         expect(paint?.["line-dasharray"]).toEqual([ 2, 2 ]);
+    });
+
+    it("strokes polygons from the shared boundary network instead of each ring", () => {
+        blobState.content = POLYGONS;
+        const map = fakeMap();
+        const note = buildNote({
+            id: "geodata-note-5",
+            title: "GeoData collection",
+            "#geoDisplayStrokeDash": "dashed"
+        });
+        renderLayer(map, note, null, vi.fn());
+
+        const lineId = `${GEODATA_LINE_PREFIX}geodata-note-5`;
+        const boundaryId = `${GEODATA_BOUNDARY_PREFIX}geodata-note-5`;
+        const boundarySource = map.sources.get(`${GEODATA_BOUNDARY_SOURCE_PREFIX}geodata-note-5`);
+        const boundaryData = boundarySource?.data as { features: unknown[] } | undefined;
+
+        // Two adjacent squares have eight edges; the shared one is drawn once, and the remaining
+        // edges merge into one chain per square. The polygon features themselves stop being stroked.
+        expect(boundaryData?.features).toHaveLength(3);
+        expect(JSON.stringify(map.layers.get(lineId)?.filter)).toContain("geometry-type");
+
+        const boundaryPaint = map.layers.get(boundaryId)?.paint as Record<string, unknown> | undefined;
+        expect(boundaryPaint?.["line-dasharray"]).toEqual([ 2, 2 ]);
+    });
+
+    it("strokes solid polygons directly, without building a boundary network", () => {
+        blobState.content = POLYGONS;
+        const map = fakeMap();
+        const note = buildNote({ id: "geodata-note-6", title: "GeoData collection" });
+        renderLayer(map, note, null, vi.fn());
+
+        expect(map.sources.has(`${GEODATA_BOUNDARY_SOURCE_PREFIX}geodata-note-6`)).toBe(false);
+        expect(map.layers.size).toBe(4);
+        expect(JSON.stringify(map.layers.get(`${GEODATA_LINE_PREFIX}geodata-note-6`)?.filter)).not.toContain("geometry-type");
     });
 });
