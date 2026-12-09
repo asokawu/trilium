@@ -338,11 +338,13 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                         layout: {
                             "icon-image": iconImageId,
                             "icon-size": 1,
+                            "icon-offset": [ display?.iconOffsetX ?? 0, display?.iconOffsetY ?? 0 ],
                             "icon-allow-overlap": true,
                             "text-field": showName ? [ "get", "name" ] : "",
                             "text-font": FONT_STYLES[display?.nameStyle ?? "regular"],
                             "text-size": display?.nameSize ?? 12,
                             "text-anchor": "top",
+                            "text-offset": [ display?.nameOffsetX ?? 0, display?.nameOffsetY ?? 0 ],
                             "text-optional": true,
                             "text-padding": 4
                         },

@@ -104,9 +104,9 @@ interface CollectionTimeDetail {
 
 /** The promoted fields that restyle a GeoDataCollection without touching its geometry. */
 const DISPLAY_ATTRIBUTE_SUFFIXES = [
-    "ShowIcon", "IconClass", "ShowName", "NameSize", "NameColor", "NameStyle",
-    "ShowFill", "FillColor", "FillOpacity", "ShowStroke", "StrokeColor", "StrokeWidth",
-    "StrokeOpacity", "StrokeDash"
+    "ShowIcon", "IconClass", "IconOffsetX", "IconOffsetY", "ShowName", "NameSize", "NameColor",
+    "NameStyle", "NameOffsetX", "NameOffsetY", "ShowFill", "FillColor", "FillOpacity",
+    "ShowStroke", "StrokeColor", "StrokeWidth", "StrokeOpacity", "StrokeDash"
 ];
 
 interface LayerGroupConfig {
