@@ -713,7 +713,16 @@ export default function GeoView({
                 layerData={layerData}
                 viewportChanged={(coordinates, zoom) => {
                     if (!viewConfig) viewConfig = {};
-                    viewConfig[viewKey] = { center: coordinates, zoom };
+                    // Keep the saved view's identity: a fresh object here would look like an
+                    // externally restored view, and the effect above would drive the camera back
+                    // to this very position, interrupting the zoom in progress.
+                    const savedView = viewConfig[viewKey];
+                    if (savedView) {
+                        savedView.center = coordinates;
+                        savedView.zoom = zoom;
+                    } else {
+                        viewConfig[viewKey] = { center: coordinates, zoom };
+                    }
                     spacedUpdate.scheduleUpdate();
                 }}
                 onClick={onClick}

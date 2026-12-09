@@ -335,7 +335,9 @@ export function useViewModeConfig<T extends object>(note: FNote | null | undefin
             // A view still saves as it unmounts (the table flushes its layout), after the next
             // note or view type took over; its config is stored but no longer shown.
             if (storageRef.current === current) {
-                setViewConfig({ note, viewType, config, storeFn });
+                // A view that saved its own config in place already holds this object. Handing it
+                // back as a fresh wrapper would re-render the view for a change it made itself.
+                setViewConfig(prev => prev?.config === config ? prev : { note, viewType, config, storeFn });
             }
             viewStorage.store(config);
         };

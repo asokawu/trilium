@@ -195,6 +195,9 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
     // called in, and the style applyStyle is holding until it turns true.
     const styleLoadedRef = useRef(false);
     const pendingStyle = useRef<StyleSpecification | string | null>(null);
+    // Whether the camera change now is the view being restored from props. MapLibre fires
+    // `moveend` for that too, and it must not be saved back as a viewport the reader moved to.
+    const applyingSavedView = useRef(false);
 
     /**
      * Puts a style on the map, carrying what the children added to the last one across — or, while
@@ -323,11 +326,21 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         };
     }, [ map, layerData ]);
 
-    // React to coordinate changes.
+    // React to coordinate changes. A saved view that matches where the map already stands needs no
+    // jump: `jumpTo` interrupts an animation the reader started even when the numbers are the same.
     useEffect(() => {
         if (!map) return;
-        map.setCenter(toCenter(coordinates));
-        map.setZoom(zoom);
+        const center = toCenter(coordinates);
+        const current = map.getCenter();
+        if (current.lng === center[0] && current.lat === center[1] && map.getZoom() === zoom) return;
+
+        applyingSavedView.current = true;
+        try {
+            map.setCenter(center);
+            map.setZoom(zoom);
+        } finally {
+            applyingSavedView.current = false;
+        }
     }, [ map, coordinates, zoom ]);
 
     // Viewport callback. MapLibre fires "moveend" for every camera change, including zooming.
@@ -335,6 +348,8 @@ export default function Map({ coordinates, zoom, layerData, viewportChanged, chi
         if (!map) return;
 
         const updateFn = () => {
+            // A move caused by restoring the saved view is not a move the reader made.
+            if (applyingSavedView.current) return;
             const center = map.getCenter();
             viewportChanged({ lat: center.lat, lng: center.lng }, map.getZoom());
         };
