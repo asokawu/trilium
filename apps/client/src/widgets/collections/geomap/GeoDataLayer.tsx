@@ -7,6 +7,7 @@ import { buildMarkerImage, DEFAULT_MARKER_COLOR, markerImageId } from "./Markers
 import { MapStyleLoaded, ParentMap } from "./map";
 import {
     anchorFeatures,
+    checkedLayerValues,
     displayFromNote,
     featureColor,
     featureId,
@@ -16,8 +17,6 @@ import {
     GEODATA_LINE_PREFIX,
     GEODATA_SOURCE_PREFIX,
     GEODATA_SYMBOL_PREFIX,
-    isCollectionVisible,
-    isFeatureVisible,
     parseGeoDataCollection,
     type GeoDataFilterConfig,
     type ParsedGeoData
@@ -47,11 +46,12 @@ const TIME_TO_PROPERTY = "__geodataTimeTo";
 
 function withTimeProperties(
     feature: GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>>,
-    config: GeoDataFilterConfig
+    fromProperty: string,
+    toProperty: string
 ): GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>> {
     const properties = { ...(feature.properties ?? {}) };
-    const from = config.featureTimeFromProperty ? parseTime(properties[config.featureTimeFromProperty]) : null;
-    const to = config.featureTimeToProperty ? parseTime(properties[config.featureTimeToProperty]) : null;
+    const from = fromProperty ? parseTime(properties[fromProperty]) : null;
+    const to = toProperty ? parseTime(properties[toProperty]) : null;
     if (from === null) delete properties[TIME_FROM_PROPERTY];
     else properties[TIME_FROM_PROPERTY] = from;
     if (to === null) delete properties[TIME_TO_PROPERTY];
@@ -71,22 +71,82 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         () => parseGeoDataCollection(note.noteId, blob?.blobId ?? "", blob?.content),
         [ note.noteId, blob?.blobId, blob?.content ]
     );
-    const layerVisible = parsed && isCollectionVisible(note, config, null);
+    // The config object is rebuilt on every checkbox click. Keep a stable copy of the fields that
+    // describe this collection's data so an unrelated layer toggle cannot reinstall these layers.
+    const dataConfig = useMemo<GeoDataFilterConfig>(() => ({
+        layerAttribute: config.layerAttribute,
+        timeFromAttribute: config.timeFromAttribute,
+        timeToAttribute: config.timeToAttribute,
+        windowYears: config.windowYears,
+        untimedVisible: config.untimedVisible,
+        groups: [],
+        dataCollectionAttribute: config.dataCollectionAttribute,
+        collectionTimeFromAttribute: config.collectionTimeFromAttribute,
+        collectionTimeToAttribute: config.collectionTimeToAttribute,
+        featureIdProperty: config.featureIdProperty,
+        featureLayerProperty: config.featureLayerProperty,
+        featureTimeFromProperty: config.featureTimeFromProperty,
+        featureTimeToProperty: config.featureTimeToProperty,
+        featureTitleProperty: config.featureTitleProperty,
+        featureColorProperty: config.featureColorProperty,
+        overrideAttribute: config.overrideAttribute,
+        displayAttributePrefix: config.displayAttributePrefix
+    }), [
+        config.layerAttribute, config.timeFromAttribute, config.timeToAttribute, config.windowYears,
+        config.untimedVisible, config.dataCollectionAttribute, config.collectionTimeFromAttribute,
+        config.collectionTimeToAttribute, config.featureIdProperty, config.featureLayerProperty,
+        config.featureTimeFromProperty, config.featureTimeToProperty, config.featureTitleProperty,
+        config.featureColorProperty, config.overrideAttribute, config.displayAttributePrefix
+    ]);
+
+    // Only checked values this collection can actually match matter. Changing another group leaves
+    // this key alone, so the layer's filter is not touched either.
+    const hasLayerGroups = !!config.groups?.length;
+    const layerStateKey = useMemo(() => {
+        if (!config.layerAttribute || !hasLayerGroups) {
+            return JSON.stringify({ visible: true, values: [] });
+        }
+        const checked = checkedLayerValues(config);
+        const noteValues = new Set(note.getLabels(config.layerAttribute)
+            .map((attribute) => attribute.value)
+            .filter((value): value is string => !!value));
+        const featureValues = new Set<string>();
+        if (config.featureLayerProperty) {
+            for (const feature of parsed?.features ?? []) {
+                const value = feature.properties?.[config.featureLayerProperty];
+                if (typeof value === "string" && value) featureValues.add(value);
+            }
+        }
+        const values = [ ...checked ].filter((value) => noteValues.has(value) || featureValues.has(value)).sort();
+        return JSON.stringify({ visible: [ ...noteValues ].some((value) => checked.has(value)), values });
+    }, [ config.groups, config.layerAttribute, config.featureLayerProperty, hasLayerGroups, note, parsed, revision ]);
+
+    const layerCondition = useMemo<ExpressionSpecification>(() => {
+        if (!config.layerAttribute || !hasLayerGroups) {
+            return [ "case", true, true, false ] as ExpressionSpecification;
+        }
+        const { visible, values } = JSON.parse(layerStateKey) as { visible: boolean; values: string[] };
+        if (!visible || !config.featureLayerProperty) {
+            return [ "case", visible, true, false ] as ExpressionSpecification;
+        }
+        return [ "case", [ "in", [ "get", config.featureLayerProperty ], [ "literal", values ] ], true, false ] as ExpressionSpecification;
+    }, [ layerStateKey, config.layerAttribute, config.featureLayerProperty, hasLayerGroups ]);
+
     const collectionTimes = useMemo(() => ({
         from: config.collectionTimeFromAttribute ? parseTime(note.getLabelValue(config.collectionTimeFromAttribute)) : null,
         to: config.collectionTimeToAttribute ? parseTime(note.getLabelValue(config.collectionTimeToAttribute)) : null
     }), [ note, config.collectionTimeFromAttribute, config.collectionTimeToAttribute ]);
+    // All features stay in the source. Layer and time membership are filters now, so a checkbox
+    // changes what MapLibre draws without rewriting the source geometry.
     const features = useMemo(
-        () => parsed && layerVisible
-            ? parsed.features
-                .filter((feature) => isFeatureVisible(feature, config, null))
-                .map((feature) => withTimeProperties(feature, config))
+        () => parsed
+            ? parsed.features.map((feature) => withTimeProperties(feature, dataConfig.featureTimeFromProperty, dataConfig.featureTimeToProperty))
             : [],
-        [ parsed, layerVisible, config ]
+        [ parsed, dataConfig ]
     );
     const geometry = useMemo(() => ({ type: "FeatureCollection" as const, features }), [ features ]);
-    const anchors = useMemo(() => anchorFeatures(features, config), [ features, config ]);
-    const featuresKey = useMemo(() => features.map((feature) => featureId(feature, config) ?? "").join("|"), [ features, config ]);
+    const anchors = useMemo(() => anchorFeatures(features, dataConfig), [ features, dataConfig ]);
+    const featuresKey = useMemo(() => features.map((feature) => featureId(feature, dataConfig) ?? "").join("|"), [ features, dataConfig ]);
     const timeFilter = useMemo(() => {
         const windowMs = windowYearsToMs(config.windowYears);
         return [
@@ -122,10 +182,14 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         config.collectionTimeFromAttribute, config.collectionTimeToAttribute,
         config.featureTimeFromProperty, config.featureTimeToProperty
     ]);
-    // The install effect reads this ref, so a style reload re-applies the latest time filter without
-    // making the filter part of the source/layer effect's dependencies.
-    const filterRef = useRef<FilterSpecification>(timeFilter);
-    filterRef.current = timeFilter;
+    const visibilityFilter = useMemo(
+        () => [ "case", [ "all", layerCondition, timeFilter ], true, false ] as ExpressionSpecification,
+        [ layerCondition, timeFilter ]
+    );
+    // The install effect reads this ref, so a style reload re-applies the latest visibility filter
+    // without making the filter part of the source/layer effect's dependencies.
+    const filterRef = useRef<FilterSpecification>(visibilityFilter);
+    filterRef.current = visibilityFilter;
     const layerIds = useMemo(() => [
         `${GEODATA_SYMBOL_PREFIX}${note.noteId}`,
         `${GEODATA_HIT_PREFIX}${note.noteId}`,
@@ -133,10 +197,10 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         `${GEODATA_FILL_PREFIX}${note.noteId}`
     ], [ note.noteId ]);
     const display = useMemo(
-        () => parsed ? displayFromNote(note, config, parsed.display) : null,
-        [ parsed, note, config ]
+        () => parsed ? displayFromNote(note, dataConfig, parsed.display) : null,
+        [ parsed, note, dataConfig ]
     );
-    const iconColor = features.length ? featureColor(features[0], config, DEFAULT_MARKER_COLOR) : DEFAULT_MARKER_COLOR;
+    const iconColor = features.length ? featureColor(features[0], dataConfig, DEFAULT_MARKER_COLOR) : DEFAULT_MARKER_COLOR;
     const iconClass = display?.iconClass ?? "";
     const iconImageId = display?.showIcon && iconClass ? markerImageId(iconColor, iconClass) : "";
 
@@ -146,7 +210,7 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
         const sourceId = `${GEODATA_SOURCE_PREFIX}${note.noteId}`;
         const anchorSourceId = `${GEODATA_ANCHOR_SOURCE_PREFIX}${note.noteId}`;
         const [ symbolLayerId, hitLayerId, lineLayerId, fillLayerId ] = layerIds;
-        const colorProperty = [ "get", config.featureColorProperty ] as ExpressionSpecification;
+        const colorProperty = [ "get", dataConfig.featureColorProperty ] as ExpressionSpecification;
         // An unset colour is stored as an empty string, which `coalesce` passes through as a real
         // value. MapLibre cannot parse it, so treat it as missing before falling back.
         const colorExpression = [
@@ -262,18 +326,18 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
             }
         };
     }, [
-        map, styleLoaded, parsed, featuresKey, geometry, anchors, note.noteId, layerIds, config, iconImageId,
+        map, styleLoaded, parsed, featuresKey, geometry, anchors, note.noteId, layerIds, dataConfig, iconImageId,
         iconColor, iconClass, display, isDarkTheme, onSelectFeature, revision
     ]);
 
-    // Time changes only swap the filter; the sources and layers stay installed. This effect runs
-    // after the install effect, so freshly added layers immediately get the current time filter.
+    // Time/layer changes only swap the filter; the sources and layers stay installed. This effect
+    // runs after the install effect, so freshly added layers immediately get the current filter.
     useEffect(() => {
         if (!map || !styleLoaded || !features.length) return;
         for (const layer of layerIds) {
-            if (map.getLayer(layer)) map.setFilter(layer, timeFilter);
+            if (map.getLayer(layer)) map.setFilter(layer, visibilityFilter);
         }
-    }, [ map, styleLoaded, features.length, layerIds, timeFilter ]);
+    }, [ map, styleLoaded, features.length, layerIds, visibilityFilter ]);
 
     return null;
 }

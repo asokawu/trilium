@@ -233,8 +233,8 @@ export default function GeoView({
     const filteredNotes = layerConfig && filterActive
         ? plainNotes.filter((candidate) => isNoteVisible(candidate, layerConfig, currentTime))
         : plainNotes;
-    // Map layers stay mounted across time changes: filteredNotes drives the side pane and camera,
-    // while the layers below only receive a visibility flag and flip it in place.
+    // Map layers stay mounted across time and layer-group changes: filteredNotes drives the side
+    // pane and camera, while the layers below only swap their MapLibre filter in place.
     const isMapNoteVisible = (candidate: FNote) =>
         !layerConfig || !filterActive || isNoteVisible(candidate, layerConfig, currentTime);
     const toggleLayerGroup = useCallback((index: number) => {

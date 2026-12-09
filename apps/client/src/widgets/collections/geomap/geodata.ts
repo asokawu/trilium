@@ -156,7 +156,7 @@ export function parseGeoDataCollection(noteId: string, blobId: string, content: 
     return result;
 }
 
-function checkedLayerValues(config: GeoDataFilterConfig): Set<string> {
+export function checkedLayerValues(config: GeoDataFilterConfig): Set<string> {
     const values = new Set<string>();
     if (!config.layerAttribute) return values;
     for (const group of config.groups ?? []) {

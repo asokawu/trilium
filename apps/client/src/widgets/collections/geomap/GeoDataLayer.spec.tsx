@@ -1,6 +1,6 @@
 /**
- * A GeoDataCollection layer is installed once, then time changes only swap its MapLibre filters:
- * the source and every layer stay in place so dragging the timeline does not tear the map down.
+ * A GeoDataCollection layer is installed once, then time and layer-group changes only swap its
+ * MapLibre filters: the source and every layer stay in place, and an unrelated group does nothing.
  */
 import { render } from "preact";
 import { act } from "preact/test-utils";
@@ -18,7 +18,7 @@ const { GEOJSON } = vi.hoisted(() => ({
         display: { showFill: true, showStroke: true, showIcon: false, showName: false },
         features: [ {
             type: "Feature",
-            properties: { id: "place-1", from: "2020", to: "2021" },
+            properties: { id: "place-1", layer: "A", from: "2020", to: "2021" },
             geometry: { type: "Point", coordinates: [ 0, 0 ] }
         } ]
     })
@@ -35,12 +35,14 @@ function fakeMap() {
     const layers = new Map<string, { filter?: unknown }>();
     const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
     const filterCalls: { id: string; filter: unknown }[] = [];
+    const setDataCalls: string[] = [];
     const removals: string[] = [];
 
     return {
         sources,
         layers,
         filterCalls,
+        setDataCalls,
         removals,
 
         on(type: string, listener: (...args: unknown[]) => void) {
@@ -53,7 +55,13 @@ function fakeMap() {
             return sources.get(id);
         },
         addSource(id: string, source: { data: unknown }) {
-            sources.set(id, { ...source, setData(data: unknown) { sources.get(id)!.data = data; } });
+            sources.set(id, {
+                ...source,
+                setData(data: unknown) {
+                    setDataCalls.push(id);
+                    sources.get(id)!.data = data;
+                }
+            });
         },
         getLayer(id: string) {
             return layers.get(id);
@@ -121,7 +129,8 @@ describe("GeoDataLayer", () => {
         map: ReturnType<typeof fakeMap>,
         note: ReturnType<typeof buildNote>,
         currentTime: number | null,
-        onSelectFeature: () => void
+        onSelectFeature: () => void,
+        config: GeoDataFilterConfig = CONFIG
     ) {
         act(() => {
             render(
@@ -129,7 +138,7 @@ describe("GeoDataLayer", () => {
                     <MapStyleLoaded.Provider value={true}>
                         <GeoDataLayer
                             note={note}
-                            config={CONFIG}
+                            config={config}
                             currentTime={currentTime}
                             isDarkTheme={false}
                             revision={1}
@@ -171,5 +180,60 @@ describe("GeoDataLayer", () => {
         expect(map.sources.get(sourceId)).toBe(source);
         expect(map.layers.get(hitId)).toBe(hit);
         expect(map.layers.get(hitId)?.filter).not.toBe(firstFilter);
+    });
+
+    it("flips a checked layer group's filter without rebuilding its source or layers", () => {
+        const map = fakeMap();
+        const note = buildNote({ id: "geodata-note-2", title: "GeoData collection", "#geoLayer": "A" });
+        const onSelectFeature = vi.fn();
+        const checked = { ...CONFIG, groups: [ { name: "A", values: [ "A" ], checked: true } ] };
+        const unchecked = { ...CONFIG, groups: [ { name: "A", values: [ "A" ], checked: false } ] };
+        renderLayer(map, note, null, onSelectFeature, checked);
+
+        const sourceId = `${GEODATA_SOURCE_PREFIX}geodata-note-2`;
+        const hitId = `${GEODATA_HIT_PREFIX}geodata-note-2`;
+        const source = map.sources.get(sourceId);
+        const hit = map.layers.get(hitId);
+        const layerIds = [ ...map.layers.keys() ];
+        const firstFilter = hit?.filter;
+        expect(layerIds).toHaveLength(4);
+
+        map.filterCalls.length = 0;
+        renderLayer(map, note, null, onSelectFeature, unchecked);
+
+        expect(map.filterCalls.map((call) => call.id).sort()).toEqual([ ...layerIds ].sort());
+        expect(map.setDataCalls).toEqual([]);
+        expect(map.removals).toEqual([]);
+        expect(map.sources.get(sourceId)).toBe(source);
+        expect(map.layers.get(hitId)).toBe(hit);
+        expect(map.layers.get(hitId)?.filter).not.toBe(firstFilter);
+    });
+
+    it("leaves the layer untouched when an unrelated group is toggled", () => {
+        const map = fakeMap();
+        const note = buildNote({ id: "geodata-note-3", title: "GeoData collection", "#geoLayer": "A" });
+        const onSelectFeature = vi.fn();
+        const groups = [
+            { name: "A", values: [ "A" ], checked: true },
+            { name: "C", values: [ "C" ], checked: false }
+        ];
+        const changedGroups = groups.map((group, index) => index === 1 ? { ...group, checked: true } : group);
+        renderLayer(map, note, null, onSelectFeature, { ...CONFIG, groups });
+
+        const sourceId = `${GEODATA_SOURCE_PREFIX}geodata-note-3`;
+        const hitId = `${GEODATA_HIT_PREFIX}geodata-note-3`;
+        const source = map.sources.get(sourceId);
+        const hit = map.layers.get(hitId);
+        const firstFilter = hit?.filter;
+
+        map.filterCalls.length = 0;
+        renderLayer(map, note, null, onSelectFeature, { ...CONFIG, groups: changedGroups });
+
+        expect(map.filterCalls).toEqual([]);
+        expect(map.setDataCalls).toEqual([]);
+        expect(map.removals).toEqual([]);
+        expect(map.sources.get(sourceId)).toBe(source);
+        expect(map.layers.get(hitId)).toBe(hit);
+        expect(map.layers.get(hitId)?.filter).toBe(firstFilter);
     });
 });
