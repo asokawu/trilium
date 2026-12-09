@@ -638,14 +638,20 @@ export default function GeoView({
             if (detail.scopeKey && detail.scopeKey !== note.noteId) return;
 
             const target = detail.noteId
-                ? notes.find((candidate) => candidate.noteId === detail.noteId && standsOnMap(candidate, space))
+                ? filteredNotes.find((candidate) => candidate.noteId === detail.noteId && standsOnMap(candidate, space))
                 : undefined;
+            // A note that does not stand on this map has no marker to select. Closing the pane here
+            // would broadcast a null selection back to the views and undo their choice; the map
+            // simply stays where it was instead. The pane is given filteredNotes, so the lookup has
+            // to use the same set or it would name a note the pane immediately closes over.
+            if (detail.noteId && !target) return;
+
             selectNote(target ? { noteId: target.noteId, cameraFocus: !!detail.focus } : null);
         };
 
         window.addEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
         return () => window.removeEventListener(COLLECTION_SELECTION_EVENT, onExternalSelection);
-    }, [ note, notes, space, onOpenNote, selectNote ]);
+    }, [ note, filteredNotes, space, onOpenNote, selectNote ]);
 
     // A double-click on a marker means "select and focus" everywhere. Stopping the event in the
     // capture phase keeps MapLibre's default double-click zoom from changing the camera scale.
