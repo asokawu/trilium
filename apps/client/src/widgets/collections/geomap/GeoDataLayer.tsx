@@ -25,12 +25,13 @@ import {
 } from "./geodata";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { buildMarkerImage, DEFAULT_MARKER_COLOR, markerImageId } from "./Markers";
-import { parseTime, timeVisibilityExpression, windowYearsToMs } from "./time";
+import { globalTimeRangeExpression, parseTime, timeVisibilityExpression, type GlobalTimeRange, windowYearsToMs } from "./time";
 
 interface GeoDataLayerProps {
     note: FNote;
     config: GeoDataFilterConfig;
     currentTime: number | null;
+    globalTimeRange: GlobalTimeRange | null;
     isDarkTheme: boolean;
     revision: number;
     onSelectFeature(feature: Record<string, unknown>): void;
@@ -67,7 +68,7 @@ function withTimeProperties(
  * Draws one parsed GeoDataCollection note: one source for its geometry and one for label anchors,
  * rather than a source and a set of layers per feature.
  */
-export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, revision, onSelectFeature }: GeoDataLayerProps) {
+export default function GeoDataLayer({ note, config, currentTime, globalTimeRange, isDarkTheme, revision, onSelectFeature }: GeoDataLayerProps) {
     const map = useContext(ParentMap);
     const styleLoaded = useContext(MapStyleLoaded);
     const blob = useNoteBlob(note);
@@ -192,13 +193,27 @@ export default function GeoDataLayer({ note, config, currentTime, isDarkTheme, r
                     enabled: !!(config.featureTimeFromProperty && config.featureTimeToProperty),
                     fromProperty: config.featureTimeFromProperty ? TIME_FROM_PROPERTY : undefined,
                     toProperty: config.featureTimeToProperty ? TIME_TO_PROPERTY : undefined
-                })
+                }),
+                globalTimeRangeExpression(
+                    globalTimeRange,
+                    collectionTimes.from,
+                    collectionTimes.to,
+                    config.untimedVisible
+                ),
+                globalTimeRangeExpression(
+                    globalTimeRange,
+                    null,
+                    null,
+                    config.untimedVisible,
+                    config.featureTimeFromProperty ? TIME_FROM_PROPERTY : undefined,
+                    config.featureTimeToProperty ? TIME_TO_PROPERTY : undefined
+                )
             ],
             true,
             false
         ] as ExpressionSpecification;
     }, [
-        currentTime, collectionTimes, config.windowYears, config.untimedVisible,
+        currentTime, globalTimeRange, collectionTimes, config.windowYears, config.untimedVisible,
         config.collectionTimeFromAttribute, config.collectionTimeToAttribute,
         config.featureTimeFromProperty, config.featureTimeToProperty
     ]);

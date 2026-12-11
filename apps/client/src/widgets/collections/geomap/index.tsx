@@ -55,7 +55,7 @@ import { NOTE_ZOOM, type SearchResult } from "./results";
 import SearchBox from "./SearchBox";
 import { featureAt, ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
-import { isTimestampVisible, parseTime, windowYearsToMs } from "./time";
+import { isGloballyVisible, parseGlobalTimeRange, type GlobalTimeRange, isTimestampVisible, parseTime, windowYearsToMs } from "./time";
 import {
     geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent
 } from "./space";
@@ -212,8 +212,11 @@ export default function GeoView({
     const [ layerConfigValue, setLayerConfigValue ] = useNoteLabelByName(note, "geoLayerConfig");
     const [ rawTimeControlNoteId ] = useNoteLabelByName(note, "geoTimeControlNote");
     const [ rawTimeScopeKey ] = useNoteLabelByName(note, "geoTimeScopeKey");
+    const [ rawGlobalTimeRangeNoteId ] = useNoteLabelByName(note, "GlobalTimeRangeConfigNote");
     const timeControlNoteId = (rawTimeControlNoteId ?? "").trim();
     const timeScopeKey = (rawTimeScopeKey ?? "").trim();
+    const globalTimeRangeNoteId = (rawGlobalTimeRangeNoteId ?? "").trim();
+    const [ globalTimeRange, setGlobalTimeRange ] = useState<GlobalTimeRange | null>(null);
     const layerConfig = useMemo(() => parseLayerConfig(layerConfigValue), [ layerConfigValue ]);
     const [ currentTime, setCurrentYear ] = useState<number | null>(null);
     const latestTimeEvent = useRef(0);
@@ -238,16 +241,16 @@ export default function GeoView({
     const savedView = viewConfig?.[viewKey];
     const timeFilterActive = currentTime !== null && !!layerConfig?.timeFromAttribute && !!layerConfig?.timeToAttribute;
     const layerFilterActive = !!layerConfig?.layerAttribute && layerConfig.groups.length > 0;
-    const filterActive = timeFilterActive || layerFilterActive;
+    const filterActive = timeFilterActive || layerFilterActive || !!globalTimeRange;
     const collectionNotes = notes.filter((candidate) => candidate.hasLabel(layerConfig?.dataCollectionAttribute ?? "geoDataCollection"));
     const plainNotes = notes.filter((candidate) => !collectionNotes.includes(candidate));
-    const filteredNotes = layerConfig && filterActive
-        ? plainNotes.filter((candidate) => candidate.noteId === pinnedNoteId || isNoteVisible(candidate, layerConfig, currentTime))
+    const filteredNotes = filterActive
+        ? plainNotes.filter((candidate) => candidate.noteId === pinnedNoteId || isNoteVisible(candidate, layerConfig, currentTime, globalTimeRange))
         : plainNotes;
     // Map layers stay mounted across time and layer-group changes: filteredNotes drives the side
     // pane and camera, while the layers below only swap their MapLibre filter in place.
     const isMapNoteVisible = (candidate: FNote) =>
-        candidate.noteId === pinnedNoteId || !layerConfig || !filterActive || isNoteVisible(candidate, layerConfig, currentTime);
+        candidate.noteId === pinnedNoteId || !filterActive || isNoteVisible(candidate, layerConfig, currentTime, globalTimeRange);
     const toggleLayerGroup = useCallback((index: number) => {
         if (!layerConfig) return;
         const groups = layerConfig.groups.map((group, groupIndex) => groupIndex === index
@@ -282,6 +285,24 @@ export default function GeoView({
 
         return () => { cancelled = true; };
     }, [ timeControlNoteId ]);
+
+    // The global range is an upper bound: data outside it is filtered everywhere, regardless of
+    // where the current time marker stands. A missing or invalid note leaves the old behaviour.
+    useEffect(() => {
+        let cancelled = false;
+        setGlobalTimeRange(null);
+        if (!globalTimeRangeNoteId) return;
+
+        froca.getNote(globalTimeRangeNoteId)
+            .then(async (configNote) => {
+                if (!configNote) return;
+                const parsed = parseGlobalTimeRange(await configNote.getContent());
+                if (!cancelled) setGlobalTimeRange(parsed);
+            })
+            .catch(() => { if (!cancelled) setGlobalTimeRange(null); });
+
+        return () => { cancelled = true; };
+    }, [ globalTimeRangeNoteId ]);
 
     useEffect(() => {
         const onTimeChanged = (event: Event) => {
@@ -798,6 +819,7 @@ export default function GeoView({
                     note={collection}
                     config={layerConfig}
                     currentTime={currentTime}
+                    globalTimeRange={globalTimeRange}
                     isDarkTheme={layerData.isDarkTheme ?? false}
                     revision={filterRevision}
                     onSelectFeature={onFeatureSelect}
@@ -906,9 +928,22 @@ function parseLayerConfig(value: string | null | undefined): LayerConfig | null 
     };
 }
 
-function isNoteVisible(note: FNote, config: LayerConfig, currentTime: number | null): boolean {
-    if (!isLayerVisible(note, config)) return false;
-    if (currentTime === null || !config.timeFromAttribute || !config.timeToAttribute) return true;
+function isNoteVisible(
+    note: FNote,
+    config: LayerConfig | null,
+    currentTime: number | null,
+    globalRange: GlobalTimeRange | null
+): boolean {
+    if (config && !isLayerVisible(note, config)) return false;
+
+    const fromAttribute = config?.timeFromAttribute;
+    const toAttribute = config?.timeToAttribute;
+    const fromValue = fromAttribute ? note.getLabelValue(fromAttribute) : null;
+    const toValue = toAttribute ? note.getLabelValue(toAttribute) : null;
+    if (!isGloballyVisible(parseTime(fromValue), parseTime(toValue), globalRange, config?.untimedVisible ?? true)) {
+        return false;
+    }
+    if (!config || currentTime === null || !fromAttribute || !toAttribute) return true;
     return isTimeVisible(note, config, currentTime);
 }
 
