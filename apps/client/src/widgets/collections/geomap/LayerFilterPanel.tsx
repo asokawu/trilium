@@ -10,8 +10,9 @@ interface LayerFilterPanelProps {
 }
 
 /**
- * A small panel over the map holding one checkbox per configured group. Every word it shows is the
- * group's own name, and which groups there are is the configuration's business, not the panel's.
+ * A small panel over the map holding one checkbox per effective group, configured or discovered
+ * from the map's subtree. Every word it shows is the group's own name; the panel only renders what
+ * it is given.
  */
 export default function LayerFilterPanel({ groups, onToggle }: LayerFilterPanelProps) {
     return (

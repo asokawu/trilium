@@ -172,22 +172,45 @@ export function parseGeoDataCollection(noteId: string, blobId: string, content: 
     return result;
 }
 
-export function checkedLayerValues(config: GeoDataFilterConfig): Set<string> {
+export function checkedLayerValues(config: Pick<GeoDataFilterConfig, "layerAttribute" | "groups">): Set<string> {
     const values = new Set<string>();
     if (!config.layerAttribute) return values;
     for (const group of config.groups ?? []) {
         if (!group.checked) continue;
-        for (const value of group.values) values.add(value);
+        for (const value of group.values) {
+            const trimmed = value.trim();
+            if (trimmed) values.add(trimmed);
+        }
     }
     return values;
 }
 
+function layerFilterActive(config: Pick<GeoDataFilterConfig, "layerAttribute" | "groups">): boolean {
+    return !!config.layerAttribute && !!config.groups?.length;
+}
+
+/**
+ * Layer filtering classifies notes and features that carry a layer value. Those without one are
+ * unclassified and stay visible, including when no checkbox is checked at all.
+ */
+function isLayerValueVisible(values: (string | undefined | null)[], config: Pick<GeoDataFilterConfig, "layerAttribute" | "groups">): boolean {
+    if (!layerFilterActive(config)) return true;
+
+    const present = values
+        .map((value) => value?.trim())
+        .filter((value): value is string => !!value);
+    if (!present.length) return true;
+
+    const checked = checkedLayerValues(config);
+    if (!checked.size) return false;
+    return present.some((value) => checked.has(value));
+}
+
 export function isCollectionVisible(note: FNote, config: GeoDataFilterConfig, currentTime: number | null): boolean {
-    if (config.layerAttribute && config.groups?.length) {
-        const checked = checkedLayerValues(config);
-        if (!checked.size) return false;
-        const layerValues = note.getLabels(config.layerAttribute).map((attribute) => attribute.value);
-        if (!layerValues.some((value) => !!value && checked.has(value))) return false;
+    if (config.layerAttribute && !isLayerValueVisible(
+        note.getLabels(config.layerAttribute).map((attribute) => attribute.value), config
+    )) {
+        return false;
     }
 
     if (currentTime === null || !config.collectionTimeFromAttribute || !config.collectionTimeToAttribute) return true;
@@ -199,11 +222,10 @@ export function isCollectionVisible(note: FNote, config: GeoDataFilterConfig, cu
 
 export function isFeatureVisible(feature: GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>>, config: GeoDataFilterConfig, currentTime: number | null): boolean {
     const properties = feature.properties ?? {};
-    if (config.layerAttribute && config.groups?.length && config.featureLayerProperty) {
-        const checked = checkedLayerValues(config);
-        if (!checked.size) return false;
-        const value = properties[config.featureLayerProperty];
-        if (typeof value !== "string" || !checked.has(value)) return false;
+    if (config.layerAttribute && config.featureLayerProperty) {
+        const raw = properties[config.featureLayerProperty];
+        const value = typeof raw === "string" ? raw : "";
+        if (!isLayerValueVisible([ value ], config)) return false;
     }
 
     if (currentTime === null || !config.featureTimeFromProperty || !config.featureTimeToProperty) return true;

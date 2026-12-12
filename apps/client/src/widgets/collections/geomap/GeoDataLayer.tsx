@@ -105,7 +105,9 @@ export default function GeoDataLayer({ note, config, currentTime, globalTimeRang
     ]);
 
     // Only checked values this collection can actually match matter. Changing another group leaves
-    // this key alone, so the layer's filter is not touched either.
+    // this key alone, so the layer's filter is not touched either. A collection with no layer value
+    // of its own stays mounted; its unlayered features then stay visible and its layered features
+    // are decided by their own values.
     const hasLayerGroups = !!config.groups?.length;
     const layerStateKey = useMemo(() => {
         if (!config.layerAttribute || !hasLayerGroups) {
@@ -113,17 +115,19 @@ export default function GeoDataLayer({ note, config, currentTime, globalTimeRang
         }
         const checked = checkedLayerValues(config);
         const noteValues = new Set(note.getLabels(config.layerAttribute)
-            .map((attribute) => attribute.value)
+            .map((attribute) => attribute.value?.trim())
             .filter((value): value is string => !!value));
         const featureValues = new Set<string>();
         if (config.featureLayerProperty) {
             for (const feature of parsed?.features ?? []) {
-                const value = feature.properties?.[config.featureLayerProperty];
-                if (typeof value === "string" && value) featureValues.add(value);
+                const raw = feature.properties?.[config.featureLayerProperty];
+                const value = typeof raw === "string" ? raw.trim() : "";
+                if (value) featureValues.add(value);
             }
         }
         const values = [ ...checked ].filter((value) => noteValues.has(value) || featureValues.has(value)).sort();
-        return JSON.stringify({ visible: [ ...noteValues ].some((value) => checked.has(value)), values });
+        const visible = !noteValues.size || [ ...noteValues ].some((value) => checked.has(value));
+        return JSON.stringify({ visible, values });
     }, [ config.groups, config.layerAttribute, config.featureLayerProperty, hasLayerGroups, note, parsed, revision ]);
 
     const layerCondition = useMemo<ExpressionSpecification>(() => {
@@ -134,7 +138,13 @@ export default function GeoDataLayer({ note, config, currentTime, globalTimeRang
         if (!visible || !config.featureLayerProperty) {
             return [ "case", visible, true, false ] as ExpressionSpecification;
         }
-        return [ "case", [ "in", [ "get", config.featureLayerProperty ], [ "literal", values ] ], true, false ] as ExpressionSpecification;
+        const layerProperty = config.featureLayerProperty;
+        return [ "case", [
+            "any",
+            [ "!", [ "has", layerProperty ] ],
+            [ "==", [ "get", layerProperty ], "" ],
+            [ "in", [ "get", layerProperty ], [ "literal", values ] ]
+        ], true, false ] as ExpressionSpecification;
     }, [ layerStateKey, config.layerAttribute, config.featureLayerProperty, hasLayerGroups ]);
 
     const collectionTimes = useMemo(() => ({

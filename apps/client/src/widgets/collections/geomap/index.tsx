@@ -217,14 +217,20 @@ export default function GeoView({
     const timeScopeKey = (rawTimeScopeKey ?? "").trim();
     const globalTimeRangeNoteId = (rawGlobalTimeRangeNoteId ?? "").trim();
     const [ globalTimeRange, setGlobalTimeRange ] = useState<GlobalTimeRange | null>(null);
-    const layerConfig = useMemo(() => parseLayerConfig(layerConfigValue), [ layerConfigValue ]);
+    // Attribute changes on an already-loaded note mutate the FNote in place, so the layer-list
+    // discovery below needs this counter as a dependency even though the notes array is unchanged.
+    const [ filterRevision, setFilterRevision ] = useState(0);
+    const parsedLayerConfig = useMemo(() => parseLayerConfig(layerConfigValue), [ layerConfigValue ]);
+    const layerConfig = useMemo(() => {
+        if (!parsedLayerConfig) return null;
+        return { ...parsedLayerConfig, groups: collectLayerGroups(parsedLayerConfig, notes, filterRevision) };
+    }, [ parsedLayerConfig, notes, filterRevision ]);
     const [ currentTime, setCurrentYear ] = useState<number | null>(null);
     const latestTimeEvent = useRef(0);
     // The note selected in another collection view stays visible even when the current time or
     // layer filter would hide it: the selection has to be locatable in one step, before the time
     // event has had a chance to re-render the map.
     const [ pinnedNoteId, setPinnedNoteId ] = useState<string | null>(null);
-    const [ filterRevision, setFilterRevision ] = useState(0);
     const imageMap = useImageMap(note);
     const image = imageMap.status === "image" ? imageMap : undefined;
     const space = image?.space ?? geoSpace;
@@ -928,6 +934,37 @@ function parseLayerConfig(value: string | null | undefined): LayerConfig | null 
     };
 }
 
+/**
+ * Adds one checkbox per layer value found on the map's subtree notes that the configuration does not
+ * already cover. The attribute name still comes from the configuration, so the map itself knows no
+ * business-specific layer names. `revision` is a dependency only: an attribute edited on a loaded
+ * note changes the FNote in place, and the caller bumps it to have these values read again.
+ */
+function collectLayerGroups(config: LayerConfig, notes: FNote[], revision: number): LayerGroupConfig[] {
+    void revision;
+    if (!config.layerAttribute) return config.groups;
+
+    const configured = new Set<string>();
+    for (const group of config.groups) {
+        for (const value of group.values) {
+            const trimmed = value.trim();
+            if (trimmed) configured.add(trimmed);
+        }
+    }
+
+    // `Map` is the map component imported above, so the built-in must be named explicitly.
+    const discovered = new globalThis.Map<string, LayerGroupConfig>();
+    for (const note of notes) {
+        for (const attribute of note.getLabels(config.layerAttribute)) {
+            const value = attribute.value?.trim();
+            if (!value || configured.has(value) || discovered.has(value)) continue;
+            discovered.set(value, { name: value, values: [ value ], checked: true });
+        }
+    }
+
+    return [ ...config.groups, ...discovered.values() ];
+}
+
 function isNoteVisible(
     note: FNote,
     config: LayerConfig | null,
@@ -950,17 +987,25 @@ function isNoteVisible(
 function isLayerVisible(note: FNote, config: LayerConfig): boolean {
     if (!config.layerAttribute || !config.groups.length) return true;
 
+    const noteValues = note.getLabels(config.layerAttribute)
+        .map((attribute) => attribute.value?.trim())
+        .filter((value): value is string => !!value);
+    // A note with no layer value is unclassified rather than hidden: it stays on the map whatever
+    // the layer checkboxes say. Notes that do carry a value obey them as before.
+    if (!noteValues.length) return true;
+
     const checkedValues = new Set<string>();
     for (const group of config.groups) {
         if (group.checked) {
             for (const value of group.values) {
-                checkedValues.add(value);
+                const trimmed = value.trim();
+                if (trimmed) checkedValues.add(trimmed);
             }
         }
     }
     if (!checkedValues.size) return false;
 
-    return note.getLabels(config.layerAttribute).some((attribute) => !!attribute.value && checkedValues.has(attribute.value));
+    return noteValues.some((value) => checkedValues.has(value));
 }
 
 function isTimeVisible(note: FNote, config: LayerConfig, currentTime: number): boolean {
