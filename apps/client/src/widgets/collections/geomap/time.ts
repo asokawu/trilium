@@ -85,7 +85,7 @@ interface TimeVisibilityOptions {
     to: number | null;
     windowMs: number;
     untimedVisible: boolean;
-    /** Mirrors the existing rule: time filtering is active only when both bounds are configured. */
+    /** Time filtering is active when either bound is configured; the present bound is a point. */
     enabled?: boolean;
     /** When set, the bound is read from this feature property instead of the constant above. */
     fromProperty?: string;
@@ -110,7 +110,7 @@ export function timeVisibilityExpression(options: TimeVisibilityOptions): Expres
     const hasTo: unknown = toProperty ? [ "!=", toRef, null ] : to !== null;
 
     if (hasFrom === false && hasTo === false) {
-        return (untimedVisible ? true : false) as unknown as ExpressionSpecification;
+        return untimedVisible as unknown as ExpressionSpecification;
     }
 
     const interval: unknown = hasFrom === false || hasTo === false
@@ -214,7 +214,7 @@ export function globalTimeRangeExpression(
     const hasTo: unknown = toProperty ? [ "!=", toRef, null ] : to !== null;
 
     if (hasFrom === false && hasTo === false) {
-        return (untimedVisible ? true : false) as unknown as ExpressionSpecification;
+        return untimedVisible as unknown as ExpressionSpecification;
     }
 
     const interval: unknown = hasFrom === false || hasTo === false

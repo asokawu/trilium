@@ -46,7 +46,7 @@ import LayerFilterPanel from "./LayerFilterPanel";
 import Map, { type CameraLimits, DEFAULT_ZOOM, GeoMouseEvent } from "./map";
 import { DEFAULT_MAP_LAYER_NAME, isTileUrl, MAP_LAYERS, MapLayer } from "./map_layer";
 import MapToolbar from "./MapToolbar";
-import Markers, { DEFAULT_MARKER_COLOR, FitToNotes } from "./Markers";
+import Markers, { FitToNotes, geoColor } from "./Markers";
 import PlaceMarker from "./PlaceMarker";
 import PlacePanel from "./PlacePanel";
 import Pois from "./Pois";
@@ -245,7 +245,7 @@ export default function GeoView({
     });
     const viewKey = isGeo ? "view" : "imageView";
     const savedView = viewConfig?.[viewKey];
-    const timeFilterActive = currentTime !== null && !!layerConfig?.timeFromAttribute && !!layerConfig?.timeToAttribute;
+    const timeFilterActive = currentTime !== null && !!(layerConfig?.timeFromAttribute || layerConfig?.timeToAttribute);
     const layerFilterActive = !!layerConfig?.layerAttribute && layerConfig.groups.length > 0;
     const filterActive = timeFilterActive || layerFilterActive || !!globalTimeRange;
     const collectionNotes = notes.filter((candidate) => candidate.hasLabel(layerConfig?.dataCollectionAttribute ?? "geoDataCollection"));
@@ -980,7 +980,7 @@ function isNoteVisible(
     if (!isGloballyVisible(parseTime(fromValue), parseTime(toValue), globalRange, config?.untimedVisible ?? true)) {
         return false;
     }
-    if (!config || currentTime === null || !fromAttribute || !toAttribute) return true;
+    if (!config || currentTime === null || (!fromAttribute && !toAttribute)) return true;
     return isTimeVisible(note, config, currentTime);
 }
 
@@ -1009,8 +1009,8 @@ function isLayerVisible(note: FNote, config: LayerConfig): boolean {
 }
 
 function isTimeVisible(note: FNote, config: LayerConfig, currentTime: number): boolean {
-    const fromValue = note.getLabelValue(config.timeFromAttribute);
-    const toValue = note.getLabelValue(config.timeToAttribute);
+    const fromValue = config.timeFromAttribute ? note.getLabelValue(config.timeFromAttribute) : null;
+    const toValue = config.timeToAttribute ? note.getLabelValue(config.timeToAttribute) : null;
     if (!fromValue && !toValue) return config.untimedVisible;
 
     const from = parseTime(fromValue);
@@ -1224,7 +1224,8 @@ function NoteGpxTrack({ note, visible, hideLabels, isDarkTheme }: { note: FNote,
     }, [ blob ]);
 
     // React to changes
-    const [ color ] = useNoteLabel(note, "color");
+    useNoteLabelByName(note, "geoColor");
+    useNoteLabel(note, "color");
     useNoteLabel(note, "iconClass");
     // The line is named after the note along its whole length, so a note being renamed has to reach
     // the map rather than leaving the old name written across the track.
@@ -1237,7 +1238,7 @@ function NoteGpxTrack({ note, visible, hideLabels, isDarkTheme }: { note: FNote,
         // The colour and icon rather than anything built from them: the marks are rasterized into
         // the track's own symbol layer through the shared pin rasterizer (see GpxTrack), so the
         // start of a track wears exactly the pin its note would wear as a marker.
-        color={color ?? DEFAULT_MARKER_COLOR}
+        color={geoColor(note)}
         iconClass={note.getIcon()}
         isDarkTheme={isDarkTheme}
         hideLabels={hideLabels}
@@ -1253,7 +1254,8 @@ function NoteGpxTrack({ note, visible, hideLabels, isDarkTheme }: { note: FNote,
 function NoteShapeWrapper({ note, visible }: { note: FNote, visible: boolean }) {
     const space = useContext(MapSpaceContext);
     const [ shapeValue ] = useNoteLabelByName(note, space.shapeAttribute);
-    const [ color ] = useNoteLabel(note, "color");
+    useNoteLabelByName(note, "geoColor");
+    useNoteLabel(note, "color");
 
     const shape = space.parseShape(shapeValue);
     if (!shape) {
@@ -1263,7 +1265,7 @@ function NoteShapeWrapper({ note, visible }: { note: FNote, visible: boolean }) 
     return <ShapeLayer
         noteId={note.noteId}
         shape={shape}
-        color={color ?? DEFAULT_MARKER_COLOR}
+        color={geoColor(note)}
         visible={visible}
     />;
 }

@@ -213,7 +213,7 @@ export function isCollectionVisible(note: FNote, config: GeoDataFilterConfig, cu
         return false;
     }
 
-    if (currentTime === null || !config.collectionTimeFromAttribute || !config.collectionTimeToAttribute) return true;
+    if (currentTime === null || (!config.collectionTimeFromAttribute && !config.collectionTimeToAttribute)) return true;
     const from = parseTime(note.getLabelValue(config.collectionTimeFromAttribute));
     const to = parseTime(note.getLabelValue(config.collectionTimeToAttribute));
     if (from === null && to === null) return config.untimedVisible;
@@ -228,7 +228,7 @@ export function isFeatureVisible(feature: GeoJSON.Feature<GeoJSON.Geometry, Reco
         if (!isLayerValueVisible([ value ], config)) return false;
     }
 
-    if (currentTime === null || !config.featureTimeFromProperty || !config.featureTimeToProperty) return true;
+    if (currentTime === null || (!config.featureTimeFromProperty && !config.featureTimeToProperty)) return true;
     const from = parseTime(properties[config.featureTimeFromProperty]);
     const to = parseTime(properties[config.featureTimeToProperty]);
     if (from === null && to === null) return config.untimedVisible;

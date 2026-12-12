@@ -7,7 +7,7 @@ import { useContext, useEffect, useRef } from "preact/hooks";
 import FNote from "../../../entities/fnote";
 import { MARKER_NOTE_TYPE } from "./api";
 import { ParentMap } from "./map";
-import { DEFAULT_MARKER_COLOR, drawMarkerImage } from "./Markers";
+import { drawMarkerImage, geoColor } from "./Markers";
 
 /**
  * The pin that rides under the pointer while the map is armed for placement, so the click is
@@ -34,9 +34,7 @@ export default function GhostPin({ note, parentNote }: {
     const map = useContext(ParentMap);
     const elementRef = useRef<HTMLDivElement>(null);
 
-    const color = note?.getLabelValue("color")
-        ?? parentNote.getLabelValueForNewChild("color", MARKER_NOTE_TYPE)
-        ?? DEFAULT_MARKER_COLOR;
+    const color = geoColor(note, parentNote);
     const iconClass = note?.getIcon()
         ?? parentNote.getLabelValueForNewChild("iconClass", MARKER_NOTE_TYPE)
         ?? GEO_MARKER_ICON;

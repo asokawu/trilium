@@ -1,6 +1,6 @@
 import {
     AddLayerObject, type CircleLayerSpecification, type ExpressionSpecification, type GeoJSONSource,
-    type MapGeoJSONFeature, type Map as MapLibreGLMap, type MapMouseEvent,
+    type Map as MapLibreGLMap, type MapGeoJSONFeature, type MapMouseEvent,
     type SymbolLayerSpecification
 } from "maplibre-gl";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -10,6 +10,7 @@ import FNote from "../../../entities/fnote";
 import { getReadableTextColor } from "../../../services/css_class_manager";
 import { renderIconImage } from "../../../services/icon_glyphs";
 import { useTriliumEvent } from "../../react/hooks/events";
+import { MARKER_NOTE_TYPE } from "./api";
 import {
     CLUSTER_LAYERS, CLUSTER_SOURCE_OPTIONS, installClusterLayers, UNCLUSTERED_ONLY,
     useClusterExpansion
@@ -24,6 +25,18 @@ export const MARKER_SOURCE = "points";
 /** The glow put under the selected marker, drawn from the same source beneath the pins. */
 export const SELECTION_LAYER = "selection-layer";
 export const DEFAULT_MARKER_COLOR = "#2A81CB";
+
+/**
+ * Map-specific note colour. `#geoColor` is read first so a note can be coloured on the map without
+ * changing `#color` used elsewhere; `#color` remains the fallback for existing notes.
+ */
+export function geoColor(note: FNote | null | undefined, parentNote?: FNote): string {
+    return note?.getLabelValue("geoColor")
+        ?? parentNote?.getLabelValueForNewChild("geoColor", MARKER_NOTE_TYPE)
+        ?? note?.getLabelValue("color")
+        ?? parentNote?.getLabelValueForNewChild("color", MARKER_NOTE_TYPE)
+        ?? DEFAULT_MARKER_COLOR;
+}
 
 /**
  * The pin, in the coordinates its SVG is drawn in.
@@ -548,7 +561,7 @@ async function buildMarkerData(notes: FNote[], space: MapSpace) {
         const latLng = locationOf(note, space);
         if (!latLng) continue;
 
-        const color = note.getLabelValue("color") ?? DEFAULT_MARKER_COLOR;
+        const color = geoColor(note);
         const iconClass = note.getIcon();
         const id = markerImageId(color, iconClass);
 

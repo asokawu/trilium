@@ -192,7 +192,7 @@ export default function GeoDataLayer({ note, config, currentTime, globalTimeRang
                     to: collectionTimes.to,
                     windowMs,
                     untimedVisible: config.untimedVisible,
-                    enabled: !!(config.collectionTimeFromAttribute && config.collectionTimeToAttribute)
+                    enabled: !!(config.collectionTimeFromAttribute || config.collectionTimeToAttribute)
                 }),
                 timeVisibilityExpression({
                     current: currentTime,
@@ -200,7 +200,7 @@ export default function GeoDataLayer({ note, config, currentTime, globalTimeRang
                     to: null,
                     windowMs,
                     untimedVisible: config.untimedVisible,
-                    enabled: !!(config.featureTimeFromProperty && config.featureTimeToProperty),
+                    enabled: !!(config.featureTimeFromProperty || config.featureTimeToProperty),
                     fromProperty: config.featureTimeFromProperty ? TIME_FROM_PROPERTY : undefined,
                     toProperty: config.featureTimeToProperty ? TIME_TO_PROPERTY : undefined
                 }),
