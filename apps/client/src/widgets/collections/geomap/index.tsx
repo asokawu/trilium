@@ -55,7 +55,7 @@ import { NOTE_ZOOM, type SearchResult } from "./results";
 import SearchBox from "./SearchBox";
 import { featureAt, ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
-import { isGloballyVisible, parseGlobalTimeRange, type GlobalTimeRange, isTimestampVisible, parseTime, windowYearsToMs } from "./time";
+import { isGloballyVisible, parseGlobalTimeRange, type GlobalTimeRange, parseTime, windowYearsToMs } from "./time";
 import {
     geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent
 } from "./space";
@@ -117,6 +117,7 @@ interface LayerGroupConfig {
 
 interface LayerConfig {
     layerAttribute: string;
+    timeAttribute: string;
     timeFromAttribute: string;
     timeToAttribute: string;
     windowYears: number;
@@ -245,7 +246,7 @@ export default function GeoView({
     });
     const viewKey = isGeo ? "view" : "imageView";
     const savedView = viewConfig?.[viewKey];
-    const timeFilterActive = currentTime !== null && !!(layerConfig?.timeFromAttribute || layerConfig?.timeToAttribute);
+    const timeFilterActive = currentTime !== null && !!(layerConfig?.timeAttribute || layerConfig?.timeFromAttribute || layerConfig?.timeToAttribute);
     const layerFilterActive = !!layerConfig?.layerAttribute && layerConfig.groups.length > 0;
     const filterActive = timeFilterActive || layerFilterActive || !!globalTimeRange;
     const collectionNotes = notes.filter((candidate) => candidate.hasLabel(layerConfig?.dataCollectionAttribute ?? "geoDataCollection"));
@@ -335,6 +336,7 @@ export default function GeoView({
         ]);
         const watched = [
             layerConfig?.layerAttribute,
+            layerConfig?.timeAttribute,
             layerConfig?.timeFromAttribute,
             layerConfig?.timeToAttribute,
             ...displayNames
@@ -915,6 +917,7 @@ function parseLayerConfig(value: string | null | undefined): LayerConfig | null 
 
     return {
         layerAttribute: text("layerAttribute", ""),
+        timeAttribute: text("timeAttribute", ""),
         timeFromAttribute: text("timeFromAttribute", ""),
         timeToAttribute: text("timeToAttribute", ""),
         windowYears: Number.isFinite(windowYears) && windowYears >= 0 ? Math.trunc(windowYears) : 1,
@@ -973,14 +976,17 @@ function isNoteVisible(
 ): boolean {
     if (config && !isLayerVisible(note, config)) return false;
 
+    const timeAttribute = config?.timeAttribute;
     const fromAttribute = config?.timeFromAttribute;
     const toAttribute = config?.timeToAttribute;
+    const point = parseTime(timeAttribute ? note.getLabelValue(timeAttribute) : null);
     const fromValue = fromAttribute ? note.getLabelValue(fromAttribute) : null;
     const toValue = toAttribute ? note.getLabelValue(toAttribute) : null;
-    if (!isGloballyVisible(parseTime(fromValue), parseTime(toValue), globalRange, config?.untimedVisible ?? true)) {
+    // A point from `timeAttribute` is the note's interval for the global range as well.
+    if (!isGloballyVisible(point ?? parseTime(fromValue), point ?? parseTime(toValue), globalRange, config?.untimedVisible ?? true)) {
         return false;
     }
-    if (!config || currentTime === null || (!fromAttribute && !toAttribute)) return true;
+    if (!config || currentTime === null || (!timeAttribute && !fromAttribute && !toAttribute)) return true;
     return isTimeVisible(note, config, currentTime);
 }
 
@@ -1008,16 +1014,23 @@ function isLayerVisible(note: FNote, config: LayerConfig): boolean {
     return noteValues.some((value) => checkedValues.has(value));
 }
 
+/**
+ * `timeAttribute` makes a note a point on the timeline and is the only case that uses the window.
+ * `timeFrom` / `timeTo` are inclusive bounds: a note is selected once the time has passed its start
+ * and until it reaches its end. A note with neither usable value keeps `untimedVisible`.
+ */
 function isTimeVisible(note: FNote, config: LayerConfig, currentTime: number): boolean {
-    const fromValue = config.timeFromAttribute ? note.getLabelValue(config.timeFromAttribute) : null;
-    const toValue = config.timeToAttribute ? note.getLabelValue(config.timeToAttribute) : null;
-    if (!fromValue && !toValue) return config.untimedVisible;
+    const point = parseTime(config.timeAttribute ? note.getLabelValue(config.timeAttribute) : null);
+    if (point !== null) {
+        return Math.abs(currentTime - point) <= windowYearsToMs(config.windowYears);
+    }
 
-    const from = parseTime(fromValue);
-    const to = parseTime(toValue);
+    const from = parseTime(config.timeFromAttribute ? note.getLabelValue(config.timeFromAttribute) : null);
+    const to = parseTime(config.timeToAttribute ? note.getLabelValue(config.timeToAttribute) : null);
     if (from === null && to === null) return config.untimedVisible;
-
-    return isTimestampVisible(currentTime, from, to, windowYearsToMs(config.windowYears));
+    if (from !== null && currentTime < from) return false;
+    if (to !== null && currentTime > to) return false;
+    return true;
 }
 
 /**
