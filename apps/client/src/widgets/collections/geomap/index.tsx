@@ -17,14 +17,14 @@ import { logError } from "../../../services/ws";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import { FormListItem } from "../../react/FormList";
 import { useSpacedUpdate } from "../../react/hooks/dom";
+import { useCollectionTreeDrag } from "../../react/hooks/drag";
 import { useTriliumEvent } from "../../react/hooks/events";
 import {
     useNoteBlob, useNoteLabel, useNoteLabelBoolean, useNoteLabelByName, useNoteProperty,
     useNoteRelation
 } from "../../react/hooks/note";
-import { useColorScheme } from "../../react/hooks/options";
 import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
-import { useCollectionTreeDrag } from "../../react/hooks/drag";
+import { useColorScheme } from "../../react/hooks/options";
 import NoItems from "../../react/NoItems";
 import { ViewModeProps } from "../interface";
 import {
@@ -37,11 +37,12 @@ import DetailPane, { PaneSelection, standsOnMap } from "./DetailPane";
 import DrawShape, { DrawTool } from "./DrawShape";
 import DrawToolbar from "./DrawToolbar";
 import EditToolbar from "./EditToolbar";
+import type { GeoSearchResult } from "./geocoding";
+import { defaultDisplay, displayFromNote } from "./geodata";
 import GeoDataLayer from "./GeoDataLayer";
 import GhostPin from "./GhostPin";
-import ImageRulers from "./ImageRulers";
 import { GPX_MIME, GpxTrack } from "./GpxTrack";
-import type { GeoSearchResult } from "./geocoding";
+import ImageRulers from "./ImageRulers";
 import LayerFilterPanel from "./LayerFilterPanel";
 import Map, { type CameraLimits, DEFAULT_ZOOM, GeoMouseEvent } from "./map";
 import { DEFAULT_MAP_LAYER_NAME, isTileUrl, MAP_LAYERS, MapLayer } from "./map_layer";
@@ -55,10 +56,10 @@ import { NOTE_ZOOM, type SearchResult } from "./results";
 import SearchBox from "./SearchBox";
 import { featureAt, ShapeLayer, ShapeNames } from "./ShapeLayer";
 import type { GeoShape } from "./shapes";
-import { isGloballyVisible, parseGlobalTimeRange, type GlobalTimeRange, parseTime, windowYearsToMs } from "./time";
 import {
-    geoSpace, type ImageSize, imageSpace, type ImageSpace, MapSpaceContext, parseImageExtent
+    geoSpace, type ImageSize, type ImageSpace, imageSpace, MapSpaceContext, parseImageExtent
 } from "./space";
+import { type GlobalTimeRange, isGloballyVisible, parseGlobalTimeRange, parseTime, windowYearsToMs } from "./time";
 import Tooltips from "./Tooltips";
 
 /**
@@ -819,9 +820,9 @@ export default function GeoView({
                 {/* The pane above is what a click on a marker opens now, so the markers no longer
                     open the note themselves — the two would otherwise both answer the same click,
                     raising the quick editor over the pane that had just opened behind it. */}
-                <Markers notes={filteredNotes} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} clustered={clustered} placing={!!placement} opensNotes={false} selectedNoteId={selection?.noteId ?? null} />
-                {isGeo && plainNotes.map(note => <NoteGpxTrackWrapper key={note.noteId} note={note} visible={isMapNoteVisible(note)} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} />)}
-                {plainNotes.map(note => <NoteShapeWrapper key={note.noteId} note={note} visible={isMapNoteVisible(note)} />)}
+                <Markers notes={filteredNotes} displayPrefix={layerConfig?.displayAttributePrefix ?? "geoDisplay"} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} clustered={clustered} placing={!!placement} opensNotes={false} selectedNoteId={selection?.noteId ?? null} />
+                {isGeo && plainNotes.map(note => <NoteGpxTrackWrapper key={note.noteId} note={note} displayPrefix={layerConfig?.displayAttributePrefix ?? "geoDisplay"} visible={isMapNoteVisible(note)} hideLabels={hideLabels} isDarkTheme={layerData.isDarkTheme ?? false} />)}
+                {plainNotes.map(note => <NoteShapeWrapper key={note.noteId} note={note} displayPrefix={layerConfig?.displayAttributePrefix ?? "geoDisplay"} visible={isMapNoteVisible(note)} />)}
                 {layerConfig && isGeo && collectionNotes.map(collection => <GeoDataLayer
                     key={collection.noteId}
                     note={collection}
@@ -1217,17 +1218,17 @@ function useLayerData(note: FNote, image: { url: string; space: ImageSpace } | u
  * Only tracks are rendered a component apiece: a note that merely carries a location is drawn into
  * the shared symbol layer instead (see {@link Markers}).
  */
-function NoteGpxTrackWrapper({ note, visible, hideLabels, isDarkTheme }: { note: FNote, visible: boolean, hideLabels: boolean, isDarkTheme: boolean }) {
+function NoteGpxTrackWrapper({ note, displayPrefix, visible, hideLabels, isDarkTheme }: { note: FNote, displayPrefix: string, visible: boolean, hideLabels: boolean, isDarkTheme: boolean }) {
     const mime = useNoteProperty(note, "mime");
 
     if (mime !== GPX_MIME) {
         return null;
     }
 
-    return <NoteGpxTrack note={note} visible={visible} hideLabels={hideLabels} isDarkTheme={isDarkTheme} />;
+    return <NoteGpxTrack note={note} displayPrefix={displayPrefix} visible={visible} hideLabels={hideLabels} isDarkTheme={isDarkTheme} />;
 }
 
-function NoteGpxTrack({ note, visible, hideLabels, isDarkTheme }: { note: FNote, visible: boolean, hideLabels?: boolean, isDarkTheme?: boolean }) {
+function NoteGpxTrack({ note, displayPrefix, visible, hideLabels, isDarkTheme }: { note: FNote, displayPrefix: string, visible: boolean, hideLabels?: boolean, isDarkTheme?: boolean }) {
     const [ xmlString, setXmlString ] = useState<string>();
     const blob = useNoteBlob(note);
 
@@ -1246,19 +1247,31 @@ function NoteGpxTrack({ note, visible, hideLabels, isDarkTheme }: { note: FNote,
     useNoteLabelByName(note, "geoColor");
     useNoteLabel(note, "color");
     useNoteLabel(note, "iconClass");
+    useNoteLabelByName(note, `${displayPrefix}ShowIcon`);
+    useNoteLabelByName(note, `${displayPrefix}IconClass`);
+    useNoteLabelByName(note, `${displayPrefix}NameColor`);
+    useNoteLabelByName(note, `${displayPrefix}StrokeColor`);
+    useNoteLabelByName(note, `${displayPrefix}StrokeDash`);
     // The line is named after the note along its whole length, so a note being renamed has to reach
     // the map rather than leaving the old name written across the track.
     const title = useNoteProperty(note, "title") ?? "";
+    const display = displayFromNote(note, { displayAttributePrefix: displayPrefix }, defaultDisplay());
+    // The colour and icon rather than anything built from them: the marks are rasterized into
+    // the track's own symbol layer through the shared pin rasterizer (see GpxTrack), so the
+    // start of a track wears exactly the pin its note would wear as a marker.
+    const iconClass = display.showIcon && display.iconClass
+        ? `tn-icon ${display.iconClass}`
+        : display.showIcon ? note.getIcon() : "";
 
     return xmlString && <GpxTrack
         noteId={note.noteId}
         title={title}
         gpxXmlString={xmlString}
-        // The colour and icon rather than anything built from them: the marks are rasterized into
-        // the track's own symbol layer through the shared pin rasterizer (see GpxTrack), so the
-        // start of a track wears exactly the pin its note would wear as a marker.
         color={geoColor(note)}
-        iconClass={note.getIcon()}
+        strokeColor={display.strokeColor}
+        strokeDash={display.strokeDash}
+        nameColor={display.nameColor}
+        iconClass={iconClass}
         isDarkTheme={isDarkTheme}
         hideLabels={hideLabels}
         visible={visible}
@@ -1270,21 +1283,28 @@ function NoteGpxTrack({ note, visible, hideLabels, isDarkTheme }: { note: FNote,
  * parsed draws nothing, as a note with no shape does: the label is user-editable like any other,
  * and a map is no place to report a parse error.
  */
-function NoteShapeWrapper({ note, visible }: { note: FNote, visible: boolean }) {
+function NoteShapeWrapper({ note, displayPrefix, visible }: { note: FNote, displayPrefix: string, visible: boolean }) {
     const space = useContext(MapSpaceContext);
     const [ shapeValue ] = useNoteLabelByName(note, space.shapeAttribute);
     useNoteLabelByName(note, "geoColor");
     useNoteLabel(note, "color");
+    useNoteLabelByName(note, `${displayPrefix}FillColor`);
+    useNoteLabelByName(note, `${displayPrefix}StrokeColor`);
+    useNoteLabelByName(note, `${displayPrefix}StrokeDash`);
 
     const shape = space.parseShape(shapeValue);
     if (!shape) {
         return null;
     }
+    const display = displayFromNote(note, { displayAttributePrefix: displayPrefix }, defaultDisplay());
 
     return <ShapeLayer
         noteId={note.noteId}
         shape={shape}
         color={geoColor(note)}
+        fillColor={display.fillColor}
+        strokeColor={display.strokeColor}
+        strokeDash={display.strokeDash}
         visible={visible}
     />;
 }

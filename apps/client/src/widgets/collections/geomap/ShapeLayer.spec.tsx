@@ -9,10 +9,10 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../../../test/easy-froca";
-import type { GeoShape } from "./shapes";
-import { shapeHitLayers, ShapeLayer, ShapeNames, shapeSourceId } from "./ShapeLayer";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { MARKER_LAYER } from "./Markers";
+import { shapeHitLayers, ShapeLayer, ShapeNames, shapeSourceId } from "./ShapeLayer";
+import type { GeoShape } from "./shapes";
 
 /** The popup MapLibre would draw, recording what it was shown and whether it is up. */
 const { FakePopup } = vi.hoisted(() => {
@@ -125,12 +125,23 @@ describe("ShapeLayer", () => {
         container.remove();
     });
 
-    function renderShape(shape: GeoShape, { styleLoaded = true, visible = true } = {}) {
+    function renderShape(shape: GeoShape, { styleLoaded = true, visible = true, fillColor, strokeColor, strokeDash }: {
+        styleLoaded?: boolean; visible?: boolean; fillColor?: string; strokeColor?: string;
+        strokeDash?: "solid" | "dashed" | "dotted";
+    } = {}) {
         act(() => {
             render(
                 <ParentMap.Provider value={map as never}>
                     <MapStyleLoaded.Provider value={styleLoaded}>
-                        <ShapeLayer noteId={NOTE_ID} shape={shape} color="purple" visible={visible} />
+                        <ShapeLayer
+                            noteId={NOTE_ID}
+                            shape={shape}
+                            color="purple"
+                            fillColor={fillColor}
+                            strokeColor={strokeColor}
+                            strokeDash={strokeDash}
+                            visible={visible}
+                        />
                     </MapStyleLoaded.Provider>
                 </ParentMap.Provider>,
                 container
@@ -177,6 +188,17 @@ describe("ShapeLayer", () => {
 
         act(() => render(null, container));
         expect(map.layers.size).toBe(0);
+    });
+
+    it("lets the fill, stroke and dash be overridden for an ordinary-note shape", () => {
+        map.loadStyle();
+        renderShape(POLYGON, { fillColor: "#123456", strokeColor: "#abcdef", strokeDash: "dashed" });
+
+        const fill = map.layers.get(`shape-fill-${NOTE_ID}`) as { paint: Record<string, unknown> };
+        const stroke = map.layers.get(`shape-stroke-${NOTE_ID}`) as { paint: Record<string, unknown> };
+        expect(fill.paint["fill-color"]).toBe("#123456");
+        expect(stroke.paint["line-color"]).toBe("#abcdef");
+        expect(stroke.paint["line-dasharray"]).toEqual([ 2, 2 ]);
     });
 
     it("draws a circle as the ring its two numbers walk out, worn like any other area", () => {

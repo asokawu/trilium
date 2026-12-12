@@ -1,7 +1,8 @@
-import type { MapGeoJSONFeature, Map as MapLibreGLMap, Point } from "maplibre-gl";
+import type { Map as MapLibreGLMap, MapGeoJSONFeature, Point } from "maplibre-gl";
 import { useContext, useEffect, useRef } from "preact/hooks";
 
 import froca from "../../../services/froca";
+import { type GeoDataStrokeDash, strokeDashArray } from "./geodata";
 import { trackHitLayers } from "./GpxTrack";
 import { useHoverName } from "./hover_name";
 import { MapStyleLoaded, ParentMap } from "./map";
@@ -26,6 +27,12 @@ interface ShapeLayerProps {
     shape: GeoShape;
     /** The note's own color, which the shape is drawn in, as a track is. */
     color: string;
+    /** Optional geoDisplay override for the area fill. */
+    fillColor?: string | null;
+    /** Optional geoDisplay override for the boundary. */
+    strokeColor?: string | null;
+    /** Optional geoDisplay override for the boundary dash pattern. */
+    strokeDash?: GeoDataStrokeDash;
     /** Whether this note passes the current layer/time filter. Layers stay installed when false. */
     visible?: boolean;
 }
@@ -37,7 +44,7 @@ interface ShapeLayerProps {
  * line is drawn as its stroke alone, an area as a fill under the same stroke. A wide transparent
  * line over the boundary takes the pointer hits that select the shape (see {@link shapeHitLayers}).
  */
-export function ShapeLayer({ noteId, shape, color, visible = true }: ShapeLayerProps) {
+export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strokeDash = "solid", visible = true }: ShapeLayerProps) {
     const parentMap = useContext(ParentMap);
     const styleLoaded = useContext(MapStyleLoaded);
     // Style reloads re-add layers outside React, so they read the latest visibility from this ref.
@@ -58,6 +65,7 @@ export function ShapeLayer({ noteId, shape, color, visible = true }: ShapeLayerP
         const fillLayerId = `${FILL_LAYER_PREFIX}${noteId}`;
         const hitLayerId = `${HIT_LAYER_PREFIX}${noteId}`;
         const hasArea = shape.type !== "line";
+        const dashArray = strokeDashArray(strokeDash);
 
         // setStyle() wipes the shape for a URL-named vector style (keepAdditions cannot carry
         // what it never saw; see map.tsx), so every missing piece is re-added on each style load.
@@ -92,7 +100,7 @@ export function ShapeLayer({ noteId, shape, color, visible = true }: ShapeLayerP
                         source: sourceId,
                         layout: { visibility: initialVisibility },
                         paint: {
-                            "fill-color": color,
+                            "fill-color": fillColor ?? color,
                             "fill-opacity": 0.15
                         }
                     });
@@ -111,8 +119,9 @@ export function ShapeLayer({ noteId, shape, color, visible = true }: ShapeLayerP
                             "line-cap": "round"
                         },
                         paint: {
-                            "line-color": color,
-                            "line-width": 3
+                            "line-color": strokeColor ?? color,
+                            "line-width": 3,
+                            ...(dashArray ? { "line-dasharray": dashArray } : {})
                         }
                     });
                 }
@@ -163,7 +172,7 @@ export function ShapeLayer({ noteId, shape, color, visible = true }: ShapeLayerP
                 // The map may already have been removed.
             }
         };
-    }, [ parentMap, styleLoaded, noteId, shapeKey, color ]);
+    }, [ parentMap, styleLoaded, noteId, shapeKey, color, fillColor, strokeColor, strokeDash ]);
 
     // A time/layer change only flips visibility; the source and its layers stay installed.
     useEffect(() => {

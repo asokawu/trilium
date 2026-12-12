@@ -16,6 +16,7 @@ import {
     useClusterExpansion
 } from "./clusters";
 import { type Bounds, boundsOf } from "./coordinates";
+import { defaultDisplay, displayFromNote } from "./geodata";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { NOTE_ZOOM } from "./results";
 import { locationOf, type MapSpace, MapSpaceContext } from "./space";
@@ -140,6 +141,7 @@ const FIT_PADDING = 48;
  */
 interface MarkersProps {
     notes: FNote[];
+    displayPrefix: string;
     hideLabels: boolean;
     isDarkTheme: boolean;
     clustered: boolean;
@@ -166,7 +168,7 @@ interface MarkersProps {
     selectedNoteId: string | null;
 }
 
-export default function Markers({ notes, hideLabels, isDarkTheme, clustered, placing, opensNotes, selectedNoteId }: MarkersProps) {
+export default function Markers({ notes, displayPrefix, hideLabels, isDarkTheme, clustered, placing, opensNotes, selectedNoteId }: MarkersProps) {
     const map = useContext(ParentMap);
     const space = useContext(MapSpaceContext);
     const version = useNoteChangeVersion(notes);
@@ -220,6 +222,8 @@ export default function Markers({ notes, hideLabels, isDarkTheme, clustered, pla
             });
         }
 
+        const themeLabelPaint = LABEL_PAINT[labelStyle.current.isDarkTheme ? "dark" : "light"];
+        const markerTextColor = ["coalesce", [ "get", "nameColor" ], themeLabelPaint["text-color"]] as ExpressionSpecification;
         if (!map.getLayer(MARKER_LAYER)) {
             map.addLayer({
                 id: MARKER_LAYER,
@@ -257,7 +261,8 @@ export default function Markers({ notes, hideLabels, isDarkTheme, clustered, pla
                     // element of its own wearing an `archived` class.
                     "icon-opacity": [ "case", [ "get", "archived" ], 0.5, 1 ],
                     "text-opacity": [ "case", [ "get", "archived" ], 0.5, 1 ],
-                    ...LABEL_PAINT[labelStyle.current.isDarkTheme ? "dark" : "light"],
+                    "text-color": markerTextColor,
+                    "text-halo-color": themeLabelPaint["text-halo-color"],
                     "text-halo-width": 2,
                     "text-halo-blur": 1
                 }
@@ -346,7 +351,7 @@ export default function Markers({ notes, hideLabels, isDarkTheme, clustered, pla
         if (!map) return;
 
         let cancelled = false;
-        buildMarkerData(notes, space).then((built) => {
+        buildMarkerData(notes, space, displayPrefix).then((built) => {
             if (cancelled) return;
             markerData.current = built;
             install();
@@ -355,7 +360,7 @@ export default function Markers({ notes, hideLabels, isDarkTheme, clustered, pla
         return () => {
             cancelled = true;
         };
-    }, [ map, notes, space, version, install ]);
+    }, [ map, notes, space, displayPrefix, version, install ]);
 
     // The look of the titles, set on the layer already standing. Switching the map between a light
     // and a dark style — or hiding the titles — is a repaint of three properties, not a reason to
@@ -370,7 +375,7 @@ export default function Markers({ notes, hideLabels, isDarkTheme, clustered, pla
         const glowPaint = SELECTION_GLOW_PAINT[isDarkTheme ? "dark" : "light"];
 
         map.setLayoutProperty(MARKER_LAYER, "text-field", titleField(hideLabels, selectedNoteId));
-        map.setPaintProperty(MARKER_LAYER, "text-color", labelPaint["text-color"]);
+        map.setPaintProperty(MARKER_LAYER, "text-color", ["coalesce", [ "get", "nameColor" ], labelPaint["text-color"]] as ExpressionSpecification);
         map.setPaintProperty(MARKER_LAYER, "text-halo-color", labelPaint["text-halo-color"]);
         map.setPaintProperty(SELECTION_LAYER, "circle-color", glowPaint["circle-color"]);
     }, [ map, hideLabels, isDarkTheme, selectedNoteId ]);
@@ -553,7 +558,7 @@ function* locationsOf(notes: FNote[], space: MapSpace) {
  * it pays for the slowest of them only. A thousand notes in seven colours: fifty milliseconds
  * became eight.
  */
-async function buildMarkerData(notes: FNote[], space: MapSpace) {
+async function buildMarkerData(notes: FNote[], space: MapSpace, displayPrefix: string) {
     const features: GeoJSON.Feature[] = [];
     const wanted = new Map<string, { color: string, iconClass: string }>();
 
@@ -561,8 +566,11 @@ async function buildMarkerData(notes: FNote[], space: MapSpace) {
         const latLng = locationOf(note, space);
         if (!latLng) continue;
 
+        const display = displayFromNote(note, { displayAttributePrefix: displayPrefix }, defaultDisplay());
         const color = geoColor(note);
-        const iconClass = note.getIcon();
+        const iconClass = display.showIcon
+            ? display.iconClass ? `tn-icon ${display.iconClass}` : note.getIcon()
+            : "";
         const id = markerImageId(color, iconClass);
 
         if (!wanted.has(id)) {
@@ -576,7 +584,8 @@ async function buildMarkerData(notes: FNote[], space: MapSpace) {
                 id: note.noteId,
                 name: note.title,
                 archived: note.isLabelTruthy("archived"),
-                icon: id
+                icon: id,
+                ...(display.nameColor ? { nameColor: display.nameColor } : {})
             }
         });
     }

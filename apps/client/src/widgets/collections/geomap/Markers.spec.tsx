@@ -24,7 +24,7 @@ import { ParentComponent } from "../../react/react_utils";
 import { CLUSTER_COUNT_LAYER, CLUSTER_LAYER } from "./clusters";
 import type { Bounds } from "./coordinates";
 import { MapStyleLoaded, ParentMap } from "./map";
-import Markers, { FitToNotes, MARKER_LAYER, MARKER_SOURCE, SELECTION_LAYER } from "./Markers";
+import Markers, { FitToNotes, geoColor, MARKER_LAYER, MARKER_SOURCE, markerImageId, SELECTION_LAYER } from "./Markers";
 import { formatLocation, parseLocation } from "./space";
 
 vi.mock("../../../services/icon_glyphs", () => ({
@@ -205,7 +205,7 @@ describe("Markers", () => {
     });
 
     /** Renders into the same container, so calling it again is a re-render with fresh props. */
-    function mount(notes: FNote[], map: ReturnType<typeof fakeMap>, parent: Component, look?: { hideLabels?: boolean, isDarkTheme?: boolean, clustered?: boolean, placing?: boolean, opensNotes?: boolean, selectedNoteId?: string | null, styleLoaded?: boolean }) {
+    function mount(notes: FNote[], map: ReturnType<typeof fakeMap>, parent: Component, look?: { displayPrefix?: string, hideLabels?: boolean, isDarkTheme?: boolean, clustered?: boolean, placing?: boolean, opensNotes?: boolean, selectedNoteId?: string | null, styleLoaded?: boolean }) {
         return act(async () => {
             render(
                 <ParentComponent.Provider value={parent}>
@@ -213,6 +213,7 @@ describe("Markers", () => {
                         <MapStyleLoaded.Provider value={look?.styleLoaded ?? true}>
                             <Markers
                                 notes={notes}
+                                displayPrefix={look?.displayPrefix ?? "geoDisplay"}
                                 hideLabels={look?.hideLabels ?? false}
                                 isDarkTheme={look?.isDarkTheme ?? false}
                                 clustered={look?.clustered ?? false}
@@ -316,7 +317,7 @@ describe("Markers", () => {
             await settle();
         });
 
-        expect(map.layer(MARKER_LAYER)?.paint?.["text-color"]).toBe("#333");
+        expect(map.layer(MARKER_LAYER)?.paint?.["text-color"]).toEqual([ "coalesce", [ "get", "nameColor" ], "#333" ]);
         expect(map.layer(MARKER_LAYER)?.layout?.["text-field"]).toEqual([ "get", "name" ]);
         const setDataBefore = map.calls.setData;
 
@@ -330,7 +331,7 @@ describe("Markers", () => {
         expect(map.calls.addLayer).toBe(BASE_LAYER_COUNT);
         expect(map.calls.setData).toBe(setDataBefore);
 
-        expect(map.property(MARKER_LAYER, "text-color")).toBe("#fff");
+        expect(map.property(MARKER_LAYER, "text-color")).toEqual([ "coalesce", [ "get", "nameColor" ], "#fff" ]);
         expect(map.property(MARKER_LAYER, "text-halo-color")).toBe("rgba(0, 0, 0, 0.8)");
         expect(map.property(MARKER_LAYER, "text-field")).toBe("");
     });
@@ -347,12 +348,40 @@ describe("Markers", () => {
             await settle();
         });
 
-        expect(map.layer(MARKER_LAYER)?.paint?.["text-color"]).toBe("#fff");
+        expect(map.layer(MARKER_LAYER)?.paint?.["text-color"]).toEqual([ "coalesce", [ "get", "nameColor" ], "#fff" ]);
         expect(map.layer(MARKER_LAYER)?.paint?.["text-halo-color"]).toBe("rgba(0, 0, 0, 0.8)");
         expect(map.layer(MARKER_LAYER)?.layout?.["text-field"]).toBe("");
         // Hiding the titles empties the field rather than dropping the layout, so the rest of it
         // still has to be there for showing them again to be a single property.
         expect(map.layer(MARKER_LAYER)?.layout?.["text-optional"]).toBe(true);
+    });
+
+    it("keeps an ordinary note's own icon, and honours its geoDisplay overrides", async () => {
+        const plain = buildNote({ title: "Plain", "#geolocation": "1,2" });
+        const styled = buildNote({
+            title: "Styled",
+            "#geolocation": "1.001,2.001",
+            "#geoDisplayIconClass": "bx bx-star",
+            "#geoDisplayNameColor": "#ff0000"
+        });
+        const hidden = buildNote({
+            title: "Hidden",
+            "#geolocation": "1.002,2.002",
+            "#geoDisplayShowIcon": "false"
+        });
+        const map = fakeMap();
+        const parent = new Component();
+
+        await mount([ plain, styled, hidden ], map, parent, { displayPrefix: "geoDisplay" });
+        await act(async () => { await settle(); });
+
+        const features = map.lastFeatures as GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>>[];
+        expect(features).toHaveLength(3);
+        expect(features[0].properties?.icon).toBe(markerImageId(geoColor(plain), plain.getIcon()));
+        expect(features[0].properties?.nameColor).toBeUndefined();
+        expect(features[1].properties?.icon).toBe(markerImageId(geoColor(styled), "tn-icon bx bx-star"));
+        expect(features[1].properties?.nameColor).toBe("#ff0000");
+        expect(features[2].properties?.icon).toBe(markerImageId(geoColor(hidden), ""));
     });
 
     /**

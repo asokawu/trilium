@@ -7,7 +7,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../../../test/easy-froca";
-import { GEODATA_BOUNDARY_PREFIX, GEODATA_BOUNDARY_SOURCE_PREFIX, GEODATA_HIT_PREFIX, GEODATA_LINE_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
+import { defaultDisplay, displayFromNote, GEODATA_BOUNDARY_PREFIX, GEODATA_BOUNDARY_SOURCE_PREFIX, GEODATA_HIT_PREFIX, GEODATA_LINE_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
 import GeoDataLayer from "./GeoDataLayer";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { parseTime } from "./time";
@@ -303,5 +303,27 @@ describe("GeoDataLayer", () => {
         expect(map.sources.has(`${GEODATA_BOUNDARY_SOURCE_PREFIX}geodata-note-6`)).toBe(false);
         expect(map.layers.size).toBe(4);
         expect(JSON.stringify(map.layers.get(`${GEODATA_LINE_PREFIX}geodata-note-6`)?.filter)).not.toContain("geometry-type");
+    });
+
+    it("reads all six ordinary-note display attributes under the configured prefix", () => {
+        const note = buildNote({
+            title: "Styled ordinary note",
+            "#mapDisplayShowIcon": "false",
+            "#mapDisplayIconClass": "bx bx-star",
+            "#mapDisplayNameColor": "#ff0000",
+            "#mapDisplayFillColor": "#00ff00",
+            "#mapDisplayStrokeColor": "#0000ff",
+            "#mapDisplayStrokeDash": "dotted"
+        });
+
+        const display = displayFromNote(note, { displayAttributePrefix: "mapDisplay" }, defaultDisplay());
+        expect(display).toMatchObject({
+            showIcon: false,
+            iconClass: "bx bx-star",
+            nameColor: "#ff0000",
+            fillColor: "#00ff00",
+            strokeColor: "#0000ff",
+            strokeDash: "dotted"
+        });
     });
 });

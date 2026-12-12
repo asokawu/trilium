@@ -2,6 +2,7 @@ import type { FilterSpecification, Map as MapLibreGLMap } from "maplibre-gl";
 import { useContext, useEffect, useRef } from "preact/hooks";
 
 import { childText, GPX_MIME, type GpxTrackLines, readCoordinates, readTrackLines } from "../../../services/gpx";
+import { type GeoDataStrokeDash, strokeDashArray } from "./geodata";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { buildMarkerImage, LABEL_LAYOUT, LABEL_PAINT, MARKER_SHADOW_PADDING, markerImageId } from "./Markers";
 
@@ -18,6 +19,12 @@ export interface GpxTrackProps {
     gpxXmlString: string;
     /** The note's own color, which both the line and the marks' pins are drawn in. */
     color: string;
+    /** Optional geoDisplay override for the track line. */
+    strokeColor?: string | null;
+    /** Optional geoDisplay override for the track line dash pattern. */
+    strokeDash?: GeoDataStrokeDash;
+    /** Optional geoDisplay override for the track and mark names. */
+    nameColor?: string | null;
     /** The note's icon, which the start mark wears; the end and the waypoints have icons of their own. */
     iconClass: string;
     /** Whether the map is a dark one, which decides how the names are drawn over it (see Markers). */
@@ -74,7 +81,7 @@ const MARKS_ONLY: FilterSpecification = [ "==", [ "geometry-type" ], "Point" ];
  * the note's own menu (see ContextMenus) — a line three pixels wide being nearly impossible to hit
  * otherwise.
  */
-export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDarkTheme, hideLabels, visible = true }: GpxTrackProps) {
+export function GpxTrack({ noteId, title, gpxXmlString, color, strokeColor, strokeDash = "solid", nameColor, iconClass, isDarkTheme, hideLabels, visible = true }: GpxTrackProps) {
     const parentMap = useContext(ParentMap);
     const styleLoaded = useContext(MapStyleLoaded);
     // Style reloads re-add layers outside React, so they read the latest visibility from this ref.
@@ -83,6 +90,9 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
     const visibility = visible ? "visible" : "none";
 
     useEffect(() => {
+        const dashArray = strokeDashArray(strokeDash);
+        const themeLabelPaint = LABEL_PAINT[isDarkTheme ? "dark" : "light"];
+        const trackLabelColor = nameColor ?? themeLabelPaint["text-color"];
         if (!parentMap) return;
         // Aliased so the narrowing above carries into the nested functions below.
         const map = parentMap;
@@ -166,8 +176,9 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                                 "line-cap": "round"
                             },
                             paint: {
-                                "line-color": color,
-                                "line-width": 3
+                                "line-color": strokeColor ?? color,
+                                "line-width": 3,
+                                ...(dashArray ? { "line-dasharray": dashArray } : {})
                             }
                         });
                     }
@@ -220,7 +231,8 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                                 "text-padding": 4
                             },
                             paint: {
-                                ...LABEL_PAINT[isDarkTheme ? "dark" : "light"],
+                                "text-color": trackLabelColor,
+                                "text-halo-color": themeLabelPaint["text-halo-color"],
                                 "text-halo-width": 2,
                                 "text-halo-blur": 1
                             }
@@ -259,7 +271,8 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                                 ...(hideLabels ? { "text-field": "" } : {})
                             },
                             paint: {
-                                ...LABEL_PAINT[isDarkTheme ? "dark" : "light"],
+                                "text-color": trackLabelColor,
+                                "text-halo-color": themeLabelPaint["text-halo-color"],
                                 "text-halo-width": 2,
                                 "text-halo-blur": 1
                             }
@@ -305,7 +318,7 @@ export function GpxTrack({ noteId, title, gpxXmlString, color, iconClass, isDark
                 // The map may already have been removed.
             }
         };
-    }, [ parentMap, styleLoaded, noteId, title, gpxXmlString, color, iconClass, isDarkTheme, hideLabels ]);
+    }, [ parentMap, styleLoaded, noteId, title, gpxXmlString, color, strokeColor, strokeDash, nameColor, iconClass, isDarkTheme, hideLabels ]);
 
     // A time/layer change only flips visibility; the source and its layers stay installed.
     useEffect(() => {

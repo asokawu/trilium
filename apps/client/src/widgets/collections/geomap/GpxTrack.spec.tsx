@@ -156,8 +156,9 @@ describe("GpxTrack", () => {
     });
 
     /** Mounts the track under a map whose style has loaded (or not), as the context reports it. */
-    function renderTrack({ styleLoaded, gpx = TWO_SEGMENT_GPX, hideLabels = false, isDarkTheme = false, visible = true }: {
+    function renderTrack({ styleLoaded, gpx = TWO_SEGMENT_GPX, hideLabels = false, isDarkTheme = false, visible = true, strokeColor, strokeDash, nameColor, iconClass = NOTE_ICON }: {
         styleLoaded: boolean; gpx?: string; hideLabels?: boolean; isDarkTheme?: boolean; visible?: boolean;
+        strokeColor?: string; strokeDash?: "solid" | "dashed" | "dotted"; nameColor?: string; iconClass?: string;
     }) {
         act(() => {
             render(
@@ -168,7 +169,10 @@ describe("GpxTrack", () => {
                             title="A Sunday ride"
                             gpxXmlString={gpx}
                             color={NOTE_COLOR}
-                            iconClass={NOTE_ICON}
+                            strokeColor={strokeColor}
+                            strokeDash={strokeDash}
+                            nameColor={nameColor}
+                            iconClass={iconClass}
                             hideLabels={hideLabels}
                             isDarkTheme={isDarkTheme}
                             visible={visible}
@@ -226,6 +230,23 @@ describe("GpxTrack", () => {
 
         expect(layer("layer")?.paint["line-color"]).toBe(NOTE_COLOR);
         expect(trackCoordinates()?.type).toBe("MultiLineString");
+    });
+
+    it("honours the line, label and icon overrides of an ordinary-note track", async () => {
+        map.loadStyle();
+        renderTrack({
+            styleLoaded: true,
+            strokeColor: "#abcdef",
+            strokeDash: "dashed",
+            nameColor: "#ff0000",
+            iconClass: "bx bx-star"
+        });
+        await settle();
+
+        expect(layer("layer")?.paint["line-color"]).toBe("#abcdef");
+        expect(layer("layer")?.paint["line-dasharray"]).toEqual([ 2, 2 ]);
+        expect(layer("label")?.paint["text-color"]).toBe("#ff0000");
+        expect(map.images.has(markerImageId(NOTE_COLOR, "bx bx-star"))).toBe(true);
     });
 
     it("draws the line once the style loads, when it mounts before that", () => {

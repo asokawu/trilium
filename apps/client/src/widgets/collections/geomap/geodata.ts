@@ -91,6 +91,14 @@ function opacity(value: unknown, fallback: number): number {
     return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : fallback;
 }
 
+/** The display defaults used when an ordinary note has no geoDisplay attributes at all. */
+export function defaultDisplay(): GeoDataDisplay {
+    // Ordinary notes have always worn their own icon; unlike a GeoDataCollection point they only
+    // lose it when `ShowIcon=false` is set explicitly. The other fields already default to the
+    // existing note fallbacks (theme label colour, `geoColor`, solid strokes).
+    return { ...parseDisplay({}), showIcon: true };
+}
+
 function parseDisplay(raw: unknown): GeoDataDisplay {
     const value = raw && typeof raw === "object" && !Array.isArray(raw)
         ? raw as Record<string, unknown>
@@ -117,7 +125,7 @@ function parseDisplay(raw: unknown): GeoDataDisplay {
  * Per-note promoted attributes override the JSON display block so a collection's style can be
  * edited from the attribute panel without rewriting its geometry.
  */
-export function displayFromNote(note: FNote, config: GeoDataFilterConfig, base: GeoDataDisplay): GeoDataDisplay {
+export function displayFromNote(note: FNote, config: Pick<GeoDataFilterConfig, "displayAttributePrefix">, base: GeoDataDisplay): GeoDataDisplay {
     const prefix = config.displayAttributePrefix || "geoDisplay";
     const label = (suffix: string) => note.getLabelValue(`${prefix}${suffix}`);
     const raw = (suffix: string, fallback: unknown) => {
