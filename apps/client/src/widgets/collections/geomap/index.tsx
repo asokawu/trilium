@@ -917,9 +917,9 @@ function parseLayerConfig(value: string | null | undefined): LayerConfig | null 
 
     return {
         layerAttribute: text("layerAttribute", ""),
-        timeAttribute: text("timeAttribute", ""),
-        timeFromAttribute: text("timeFromAttribute", ""),
-        timeToAttribute: text("timeToAttribute", ""),
+        timeAttribute: text("timeAttribute", "time"),
+        timeFromAttribute: text("timeFromAttribute", "timefrom"),
+        timeToAttribute: text("timeToAttribute", "timeto"),
         windowYears: Number.isFinite(windowYears) && windowYears >= 0 ? Math.trunc(windowYears) : 1,
         untimedVisible,
         groups,
@@ -980,10 +980,13 @@ function isNoteVisible(
     const fromAttribute = config?.timeFromAttribute;
     const toAttribute = config?.timeToAttribute;
     const point = parseTime(timeAttribute ? note.getLabelValue(timeAttribute) : null);
-    const fromValue = fromAttribute ? note.getLabelValue(fromAttribute) : null;
-    const toValue = toAttribute ? note.getLabelValue(toAttribute) : null;
-    // A point from `timeAttribute` is the note's interval for the global range as well.
-    if (!isGloballyVisible(point ?? parseTime(fromValue), point ?? parseTime(toValue), globalRange, config?.untimedVisible ?? true)) {
+    const parsedFrom = parseTime(fromAttribute ? note.getLabelValue(fromAttribute) : null);
+    const parsedTo = parseTime(toAttribute ? note.getLabelValue(toAttribute) : null);
+    // `time` is the start when present; `timeto` extends it into a closed interval. Without `time`,
+    // the from/to labels themselves describe the interval used for the global range.
+    const from = point ?? parsedFrom;
+    const to = point === null ? parsedTo : parsedTo !== null && parsedTo >= point ? parsedTo : point;
+    if (!isGloballyVisible(from, to, globalRange, config?.untimedVisible ?? true)) {
         return false;
     }
     if (!config || currentTime === null || (!timeAttribute && !fromAttribute && !toAttribute)) return true;
@@ -1015,18 +1018,21 @@ function isLayerVisible(note: FNote, config: LayerConfig): boolean {
 }
 
 /**
- * `timeAttribute` makes a note a point on the timeline and is the only case that uses the window.
- * `timeFrom` / `timeTo` are inclusive bounds: a note is selected once the time has passed its start
- * and until it reaches its end. A note with neither usable value keeps `untimedVisible`.
+ * `time` is the primary point and may be extended by `timeto` into a closed interval. Without
+ * `time`, `timefrom` / `timeto` are inclusive thresholds. Only a pure point uses the year window;
+ * a note with no usable value keeps `untimedVisible`.
  */
 function isTimeVisible(note: FNote, config: LayerConfig, currentTime: number): boolean {
     const point = parseTime(config.timeAttribute ? note.getLabelValue(config.timeAttribute) : null);
+    const to = parseTime(config.timeToAttribute ? note.getLabelValue(config.timeToAttribute) : null);
     if (point !== null) {
+        if (to !== null && to >= point) {
+            return currentTime >= point && currentTime <= to;
+        }
         return Math.abs(currentTime - point) <= windowYearsToMs(config.windowYears);
     }
 
     const from = parseTime(config.timeFromAttribute ? note.getLabelValue(config.timeFromAttribute) : null);
-    const to = parseTime(config.timeToAttribute ? note.getLabelValue(config.timeToAttribute) : null);
     if (from === null && to === null) return config.untimedVisible;
     if (from !== null && currentTime < from) return false;
     if (to !== null && currentTime > to) return false;
