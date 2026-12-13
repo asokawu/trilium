@@ -19,7 +19,8 @@ export const DEFAULT_MAX_TOKENS = 8096;
  * denormalized into saved model selections when a provider is re-listed.
  */
 export const KNOWN_MODEL_OUTPUT_TOKENS: Record<string, number> = {
-    hy3: 16_384
+    hy3: 16_384,
+    "hy4-flash": 16_384
 };
 
 export function getKnownModelOutputTokens(modelId: string | undefined): number | undefined {
