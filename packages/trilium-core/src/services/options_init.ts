@@ -394,6 +394,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "llmWebSearchProvider", value: "", isSynced: true },
     { name: "llmWebPageProxy", value: "", isSynced: false },
     { name: "llmMaxSteps", value: "50", isSynced: true },
+    { name: "llmModelOutputTokens", value: '{"hy3":16384,"hy4-flash":16384}', isSynced: true },
     { name: "llmPermissionMode", value: "ask_before_changes", isSynced: true },
     { name: "aiAssistantModel", value: "", isSynced: true },
     { name: "mcpEnabled", value: "false", isSynced: false },

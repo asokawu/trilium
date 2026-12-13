@@ -16,6 +16,13 @@
     font-size: 1.2em;
 }
 
+/* Per-model output ceiling: a model id, a token count, and an add button on one line. */
+.llm-output-limit-add {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+
 /* MCP endpoint list: one group per reachability scope (this device / LAN), each
    listing its URLs as read-only, selectable fields. */
 .mcp-endpoint-list {

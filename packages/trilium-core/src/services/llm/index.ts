@@ -4,7 +4,7 @@ import { getLog } from "../../services/log.js";
 import optionService from "../../services/options.js";
 
 import { createHostProvider } from "./host_providers.js";
-import { normalizeMaxSteps, type LlmProvider, type ModelInfo } from "./types.js";
+import { normalizeMaxSteps, parseModelOutputTokens, type LlmProvider, type ModelInfo } from "./types.js";
 
 export { clearHostProviders, HOST_PROVIDED_TYPES, type HostProvidedType, registerHostProvider } from "./host_providers.js";
 
@@ -120,6 +120,14 @@ export function getSearchProviderSetup(searchProviderId: string | undefined): Ll
  */
 export function getConfiguredMaxSteps(): number {
     return normalizeMaxSteps(optionService.getOptionOrNull("llmMaxSteps"));
+}
+
+/**
+ * Per-model output ceilings set in Options → AI / LLM. These override the limits
+ * denormalized into the saved provider models, so a user edit takes effect at once.
+ */
+export function getConfiguredModelOutputTokens(): Record<string, number> {
+    return parseModelOutputTokens(optionService.getOptionOrNull("llmModelOutputTokens"));
 }
 
 /**

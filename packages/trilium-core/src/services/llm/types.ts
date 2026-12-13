@@ -37,15 +37,45 @@ function positiveInteger(value: unknown): number | undefined {
 }
 
 /**
- * Resolve one step's output ceiling: an explicit request wins, then the model's
- * saved metadata, then a known gateway limit, then the hard default.
+ * Parse the user-configured per-model ceilings stored in the `llmModelOutputTokens`
+ * option (a JSON object of model id to integer ceiling). Malformed entries are
+ * dropped so one bad model cannot poison the rest.
+ */
+export function parseModelOutputTokens(json: string | null | undefined): Record<string, number> {
+    if (!json) {
+        return {};
+    }
+
+    try {
+        const parsed: unknown = JSON.parse(json);
+        const result: Record<string, number> = {};
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            for (const [modelId, value] of Object.entries(parsed)) {
+                const ceiling = positiveInteger(value);
+                if (ceiling !== undefined) {
+                    result[modelId] = ceiling;
+                }
+            }
+        }
+        return result;
+    } catch {
+        return {};
+    }
+}
+
+/**
+ * Resolve one step's output ceiling: an explicit request wins, then a ceiling set
+ * by the user in Options, then the model's saved metadata, then a known gateway
+ * limit, then the hard default.
  */
 export function resolveMaxOutputTokens(
     requested: unknown,
     model?: { maxOutputTokens?: number },
-    modelId?: string
+    modelId?: string,
+    configured?: Record<string, number>
 ): number {
     return positiveInteger(requested)
+        ?? (modelId ? positiveInteger(configured?.[modelId]) : undefined)
         ?? positiveInteger(model?.maxOutputTokens)
         ?? positiveInteger(getKnownModelOutputTokens(modelId))
         ?? DEFAULT_MAX_TOKENS;

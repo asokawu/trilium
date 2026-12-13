@@ -13,7 +13,7 @@ import { setIfContext } from "../context.js";
 import { getLog } from "../log.js";
 import { safeExtractMessageAndStackFromError } from "../utils/index.js";
 import { generateChatTitle } from "./chat_title.js";
-import { getConfiguredMaxSteps, getProvider, getProviderByType, getSearchProviderSetup, getSelectedModel, hasConfiguredProviders, type LlmProvider, type LlmProviderConfig } from "./index.js";
+import { getConfiguredMaxSteps, getConfiguredModelOutputTokens, getProvider, getProviderByType, getSearchProviderSetup, getSelectedModel, hasConfiguredProviders, type LlmProvider, type LlmProviderConfig } from "./index.js";
 import { formatStreamError, streamToChunks } from "./stream.js";
 import { closeToolApprovals, openToolApprovals, type ToolApprovals } from "./tool_approval.js";
 import { resolveToolRegistries, toolKind } from "./tools/index.js";
@@ -96,7 +96,7 @@ export async function* runChat(
         // list doesn't know. Fall back to the provider's curated list, then the id.
         const selectedModel = getSelectedModel(config.providerId, modelId);
         config.attachmentKinds = selectedModel?.attachmentKinds;
-        config.maxTokens = resolveMaxOutputTokens(config.maxTokens, selectedModel, modelId);
+        config.maxTokens = resolveMaxOutputTokens(config.maxTokens, selectedModel, modelId, getConfiguredModelOutputTokens());
         const pricing = selectedModel?.pricing ?? provider.getModelPricing(modelId);
         const modelDisplayName = selectedModel?.name
             ?? provider.getAvailableModels().find(m => m.id === modelId)?.name

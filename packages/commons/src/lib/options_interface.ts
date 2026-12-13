@@ -418,6 +418,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     llmWebPageProxy: string;
     /** Tool-loop ceiling for a chat turn, as a string holding an integer. */
     llmMaxSteps: number;
+    /** JSON object mapping model id to its output token ceiling, overriding built-in and stored model limits. */
+    llmModelOutputTokens: string;
     /** The permission mode picked last in any chat, which a new chat starts in. */
     llmPermissionMode: string;
     /** The model the text editor's AI assistant runs on, as JSON `{ providerId, provider, model }`; empty to follow the first configured provider's default. */

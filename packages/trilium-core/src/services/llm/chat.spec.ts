@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
     providerTypeRequested: undefined as string | undefined,
     /** The tool-loop ceiling read from the stored option. */
     configuredMaxSteps: 50,
+    /** Per-model output ceilings read from the stored option. */
+    configuredOutputTokens: {} as Record<string, number>,
     /** The config the provider's `chat()` was handed. */
     chatConfig: undefined as unknown,
     /** The abort signal the provider's `chat()` was handed. */
@@ -71,6 +73,7 @@ vi.mock("./index.js", () => {
     });
     return {
         getConfiguredMaxSteps: () => state.configuredMaxSteps,
+        getConfiguredModelOutputTokens: () => state.configuredOutputTokens,
         hasConfiguredProviders: () => state.configured,
         getSelectedModel: () => state.selectedModel,
         getSearchProviderSetup: (id: string | undefined) => (id === "s1" ? { id: "s1", provider: "tavily", apiKey: "tk" } : undefined),
@@ -141,7 +144,7 @@ describe("runChat", () => {
         expect((state.chatConfig as LlmProviderConfig).maxSteps).toBe(77);
     });
 
-    it("resolves the output ceiling from stored model metadata, known models, then the default", async () => {
+    it("resolves the output ceiling from stored metadata, options, known models, then the default", async () => {
         state.selectedModel = { id: "m1", name: "Model One", maxOutputTokens: 32768 };
         await collect(HELLO, { model: "m1" });
         expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(32768);
@@ -158,10 +161,26 @@ describe("runChat", () => {
         expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(1234);
     });
 
+    it("lets an option ceiling override both saved metadata and a known model", async () => {
+        state.configuredOutputTokens = { m1: 9999, hy3: 20000, "hy4-flash": 16384 };
+        state.selectedModel = { id: "m1", name: "Model One", maxOutputTokens: 32768 };
+        await collect(HELLO, { model: "m1" });
+        expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(9999);
+
+        state.selectedModel = { id: "hy3", name: "hy3" };
+        await collect(HELLO, { model: "hy3" });
+        expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(20000);
+
+        // An explicit per-request ceiling still wins over the option.
+        await collect(HELLO, { model: "hy3", maxTokens: 1024 });
+        expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(1024);
+    });
+
     afterEach(() => {
         Object.assign(state, {
             configured: true,
             configuredMaxSteps: 50,
+            configuredOutputTokens: {},
             chunks: [],
             availableModels: [{ id: "m1", name: "Model One", isDefault: true }],
             selectedModel: undefined,

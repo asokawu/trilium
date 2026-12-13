@@ -60,6 +60,7 @@ export default function LlmSettings() {
                     <ProviderSettings kind="llm" allProviders={allProviders} setAllProviders={setAllProviders} />
                     <ProviderSettings kind="search" allProviders={allProviders} setAllProviders={setAllProviders} />
                     <ChatLimitsSettings />
+                    <ModelOutputLimitsSettings allProviders={allProviders} />
                     <WebAccessSettings />
                     <McpSettings />
                 </>
@@ -153,6 +154,134 @@ function ChatLimitsSettings() {
                     currentValue={String(maxSteps)}
                     onBlur={(value) => void setMaxSteps(String(Number.parseInt(value, 10) || 50))}
                 />
+            </OptionCardSection>
+        </Card>
+    );
+}
+
+/**
+ * Per-model output ceilings. The option holds a JSON object of model id to token
+ * count; a row with an empty box removes the override so the built-in/default
+ * limit applies again. Models come from the configured providers plus any id
+ * already present in the option, so a custom model survives a provider rename.
+ */
+function ModelOutputLimitsSettings({ allProviders }: { allProviders: LlmProviderConfig[] }) {
+    const [ rawJson, setRawJson ] = useTriliumOption("llmModelOutputTokens");
+    const [ newModelId, setNewModelId ] = useState("");
+    const [ newLimit, setNewLimit ] = useState("");
+
+    const limits = useMemo<Record<string, number>>(() => {
+        try {
+            const parsed = rawJson ? JSON.parse(rawJson) : {};
+            const result: Record<string, number> = {};
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                for (const [ id, value ] of Object.entries(parsed)) {
+                    const n = Number(value);
+                    if (Number.isFinite(n) && n >= 1) {
+                        result[id] = Math.trunc(n);
+                    }
+                }
+            }
+            return result;
+        } catch {
+            return {};
+        }
+    }, [ rawJson ]);
+
+    const names = useMemo(() => {
+        const map: Record<string, { name: string; provider?: string }> = {};
+        for (const provider of allProviders) {
+            if (!isProviderOfKind(provider, "llm")) {
+                continue;
+            }
+            for (const model of provider.selectedModels ?? []) {
+                if (!map[model.id]) {
+                    map[model.id] = { name: model.name ?? model.id, provider: provider.provider };
+                }
+            }
+        }
+        return map;
+    }, [ allProviders ]);
+
+    const modelIds = useMemo(() => Array.from(new Set([ ...Object.keys(limits), ...Object.keys(names) ])).sort(), [ limits, names ]);
+
+    const saveLimits = useCallback((next: Record<string, number>) => {
+        void setRawJson(JSON.stringify(next));
+    }, [ setRawJson ]);
+
+    const changeLimit = useCallback((modelId: string, value: string) => {
+        const next = { ...limits };
+        const parsed = Number.parseInt(value, 10);
+        if (value.trim() && Number.isFinite(parsed) && parsed >= 1) {
+            next[modelId] = parsed;
+        } else {
+            delete next[modelId];
+        }
+        saveLimits(next);
+    }, [ limits, saveLimits ]);
+
+    const addLimit = useCallback(() => {
+        const modelId = newModelId.trim();
+        const parsed = Number.parseInt(newLimit, 10);
+        if (!modelId || !Number.isFinite(parsed) || parsed < 1) {
+            return;
+        }
+        saveLimits({ ...limits, [modelId]: parsed });
+        setNewModelId("");
+        setNewLimit("");
+    }, [ limits, newLimit, newModelId, saveLimits ]);
+
+    return (
+        <Card heading={t("llm.model_output_limits_title")} description={t("llm.model_output_limits_description")}>
+            {modelIds.map(modelId => {
+                const info = names[modelId];
+                const label = info ? shortModelName(info.name, info.provider) : modelId;
+                return (
+                    <OptionCardSection
+                        key={modelId}
+                        name={`model-output-limit-${modelId}`}
+                        label={label}
+                        description={modelId !== label ? modelId : undefined}
+                    >
+                        <FormTextBox
+                            type="number"
+                            min={1}
+                            step={1}
+                            allowEmpty
+                            currentValue={limits[modelId] !== undefined ? String(limits[modelId]) : ""}
+                            onBlur={(value) => changeLimit(modelId, value)}
+                        />
+                    </OptionCardSection>
+                );
+            })}
+
+            <OptionCardSection
+                name="model-output-limit-add"
+                label={t("llm.model_output_limits_add")}
+                description={t("llm.model_output_limits_add_description")}
+                stacked
+            >
+                <div className="llm-output-limit-add">
+                    <FormTextBox
+                        type="text"
+                        currentValue={newModelId}
+                        onInput={setNewModelId}
+                        placeholder={t("llm.model_output_limits_add_model_placeholder")}
+                    />
+                    <FormTextBox
+                        type="number"
+                        min={1}
+                        step={1}
+                        currentValue={newLimit}
+                        onInput={setNewLimit}
+                        placeholder={t("llm.model_output_limits_add_limit_placeholder")}
+                    />
+                    <ActionButton
+                        icon="bx bx-plus"
+                        text={t("llm.model_output_limits_add")}
+                        onClick={addLimit}
+                    />
+                </div>
             </OptionCardSection>
         </Card>
     );

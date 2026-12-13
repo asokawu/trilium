@@ -167,6 +167,60 @@ describe("the chat limits", () => {
     });
 });
 
+describe("the model output limits", () => {
+    const rowInput = (modelId: string) => host.querySelector<HTMLInputElement>(`input[id^='model-output-limit-${modelId}-']`);
+
+    function withModelLimits(configured: Record<string, number>, selectedModels?: { id: string; name: string }[]) {
+        mocks.stored = {
+            ...mocks.stored,
+            llmModelOutputTokens: JSON.stringify(configured),
+            llmProviders: JSON.stringify(selectedModels
+                ? [ { id: "p1", name: "P", provider: "openai-compatible", apiKey: "sk", selectedModels } ]
+                : [])
+        };
+    }
+
+    it("shows configured and selected models, and saves an edited ceiling", async () => {
+        withModelLimits({ hy4: 16384 }, [ { id: "hy4-flash", name: "hy4-flash" } ]);
+        open();
+
+        expect(rowInput("hy4")?.value).toBe("16384");
+        expect(rowInput("hy4-flash")?.value).toBe("");
+
+        await act(async () => {
+            const input = rowInput("hy4-flash");
+            if (input) {
+                input.value = "20000";
+                input.dispatchEvent(new Event("change"));
+            }
+        });
+
+        expect(mocks.saved).toContainEqual([ "llmModelOutputTokens", JSON.stringify({ hy4: 16384, "hy4-flash": 20000 }) ]);
+    });
+
+    it("removes the override when a box is cleared", async () => {
+        withModelLimits({ hy3: 16384, hy4: 16384 });
+        open();
+
+        await act(async () => {
+            const input = rowInput("hy3");
+            if (input) {
+                input.value = "";
+                input.dispatchEvent(new Event("change"));
+            }
+        });
+
+        expect(mocks.saved).toContainEqual([ "llmModelOutputTokens", JSON.stringify({ hy4: 16384 }) ]);
+    });
+
+    it("survives a malformed stored value", () => {
+        mocks.stored = { ...mocks.stored, llmModelOutputTokens: "{ not json" };
+        open();
+
+        expect(host.querySelector(".llm-output-limit-add")).not.toBeNull();
+    });
+});
+
 describe("the web page proxy", () => {
     const proxyInput = () => host.querySelector<HTMLInputElement>("input[id^='web-page-proxy-']");
 
