@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
     /** Records how runChat resolved the provider. */
     providerIdRequested: undefined as string | undefined,
     providerTypeRequested: undefined as string | undefined,
+    /** The tool-loop ceiling read from the stored option. */
+    configuredMaxSteps: 50,
     /** The config the provider's `chat()` was handed. */
     chatConfig: undefined as unknown,
     /** The abort signal the provider's `chat()` was handed. */
@@ -65,6 +67,7 @@ vi.mock("./index.js", () => {
         getModelPricing: () => ({ input: 0, output: 0 })
     });
     return {
+        getConfiguredMaxSteps: () => state.configuredMaxSteps,
         hasConfiguredProviders: () => state.configured,
         getSelectedModel: () => state.selectedModel,
         getSearchProviderSetup: (id: string | undefined) => (id === "s1" ? { id: "s1", provider: "tavily", apiKey: "tk" } : undefined),
@@ -119,9 +122,20 @@ describe("runChat", () => {
         expect((state.chatConfig as { webSearch?: unknown }).webSearch).toBeUndefined();
     });
 
+    it("injects the stored tool-loop ceiling and ignores a request's own value", async () => {
+        state.configuredMaxSteps = 50;
+        await collect(HELLO, { maxSteps: 999 } as object);
+        expect((state.chatConfig as LlmProviderConfig).maxSteps).toBe(50);
+
+        state.configuredMaxSteps = 77;
+        await collect(HELLO);
+        expect((state.chatConfig as LlmProviderConfig).maxSteps).toBe(77);
+    });
+
     afterEach(() => {
         Object.assign(state, {
             configured: true,
+            configuredMaxSteps: 50,
             chunks: [],
             availableModels: [{ id: "m1", name: "Model One", isDefault: true }],
             selectedModel: undefined,

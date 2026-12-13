@@ -146,6 +146,27 @@ describe("the AI master switch", () => {
     });
 });
 
+describe("the chat limits", () => {
+    const maxStepsInput = () => host.querySelector<HTMLInputElement>("input[type='number'][name='chat-max-steps']")
+        ?? host.querySelector<HTMLInputElement>("input[type='number']");
+
+    it("defaults to 50 tool steps and saves a picked ceiling", async () => {
+        open();
+
+        expect(maxStepsInput()?.value).toBe("50");
+
+        await act(async () => {
+            const input = maxStepsInput();
+            if (input) {
+                input.value = "80";
+                input.dispatchEvent(new Event("change"));
+            }
+        });
+
+        expect(mocks.saved).toContainEqual([ "llmMaxSteps", "80" ]);
+    });
+});
+
 describe("the MCP card in standalone", () => {
     it("offers the endpoint where Trilium listens on one", () => {
         open();

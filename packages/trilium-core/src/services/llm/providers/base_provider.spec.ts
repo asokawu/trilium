@@ -615,6 +615,9 @@ describe("BaseProvider chat / pricing / models / title", () => {
         expect(opts.tools).toHaveProperty("fake_tool");
         expect(opts.toolChoice).toBe("auto");
         expect(opts.stopWhen).toBeDefined();
+        const stopped = opts.stopWhen as (args: { steps: unknown[] }) => boolean;
+        expect(stopped({ steps: new Array(49) })).toBe(false);
+        expect(stopped({ steps: new Array(50) })).toBe(true);
         expect(opts.maxOutputTokens).toBe(1234);
         // Nothing to ask the user through, so the tools run unasked.
         expect(opts.toolApproval).toBeUndefined();

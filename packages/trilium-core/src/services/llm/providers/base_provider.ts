@@ -14,7 +14,7 @@ import { buildNoteHint } from "../note_hint.js";
 import { buildSystemPrompt as composeSystemPrompt } from "../system_prompt.js";
 import { TOOL_CALL_DECLINED_REASON } from "../tool_approval.js";
 import { allToolRegistries } from "../tools/index.js";
-import type { LlmProvider, LlmProviderConfig, ModelInfo, ModelPricing, StreamResult } from "../types.js";
+import { normalizeMaxSteps, type LlmProvider, type LlmProviderConfig, type ModelInfo, type ModelPricing, type StreamResult } from "../types.js";
 import { createReadWebPageTool, createWebSearchTool } from "../web_search.js";
 import MODEL_PRICES_JSON from "./model_prices.json" with { type: "json" };
 
@@ -439,19 +439,18 @@ export abstract class BaseProvider implements LlmProvider {
             streamOptions.providerOptions = providerOptions;
         }
 
-        this.addTools(streamOptions, config, 15);
+        this.addTools(streamOptions, config);
 
         return streamText(streamOptions);
     }
 
     /**
-     * Give a turn the tools of {@link buildTools}, letting it run up to `maxSteps` steps.
-     * With `config.toolApprovals`, every call the model makes waits for the user to answer it.
+     * Give a turn the tools of {@link buildTools}, letting it run up to the turn's configured
+     * step ceiling. With `config.toolApprovals`, every call waits for the user to answer it.
      */
     protected addTools(
         streamOptions: Parameters<typeof streamText>[0],
-        config: LlmProviderConfig,
-        maxSteps: number
+        config: LlmProviderConfig
     ): void {
         const tools = this.buildTools(config);
         if (Object.keys(tools).length === 0) {
@@ -459,7 +458,7 @@ export abstract class BaseProvider implements LlmProvider {
         }
 
         streamOptions.tools = tools;
-        streamOptions.stopWhen = stepCountIs(maxSteps);
+        streamOptions.stopWhen = stepCountIs(normalizeMaxSteps(config.maxSteps));
         streamOptions.toolChoice = "auto";
 
         const approvals = config.toolApprovals;

@@ -59,6 +59,7 @@ export default function LlmSettings() {
                 <>
                     <ProviderSettings kind="llm" allProviders={allProviders} setAllProviders={setAllProviders} />
                     <ProviderSettings kind="search" allProviders={allProviders} setAllProviders={setAllProviders} />
+                    <ChatLimitsSettings />
                     <McpSettings />
                 </>
             )}
@@ -129,6 +130,31 @@ function ProviderSettings({ kind, allProviders, setAllProviders }: {
             onSave={handleSaveProvider}
         />
     </>);
+}
+
+/** How much work one chat turn may do before it must summarize and stop. */
+function ChatLimitsSettings() {
+    const [ storedMaxSteps, setMaxSteps ] = useTriliumOption("llmMaxSteps");
+    const maxSteps = Number.parseInt(storedMaxSteps, 10) || 50;
+
+    return (
+        <Card heading={t("llm.chat_limits_title")}>
+            <OptionCardSection
+                name="chat-max-steps"
+                label={t("llm.max_steps")}
+                description={t("llm.max_steps_description")}
+            >
+                <FormTextBox
+                    type="number"
+                    min={1}
+                    max={200}
+                    step={1}
+                    currentValue={String(maxSteps)}
+                    onBlur={(value) => void setMaxSteps(String(Number.parseInt(value, 10) || 50))}
+                />
+            </OptionCardSection>
+        </Card>
+    );
 }
 
 function McpSettings() {

@@ -10,12 +10,33 @@ import type { streamText } from "ai";
 import type { ToolApprovals } from "./tool_approval.js";
 import type { WebSearchSetup } from "./web_search.js";
 
+/** Default tool-loop ceiling when the stored option is absent or invalid. */
+export const DEFAULT_MAX_STEPS = 50;
+/** Lower bound accepted for the stored tool-loop ceiling. */
+export const MIN_MAX_STEPS = 1;
+/** Upper bound accepted for the stored tool-loop ceiling, to keep a typo from running away. */
+export const MAX_MAX_STEPS = 200;
+
+/** Read a stored tool-loop ceiling, falling back to the default for missing or malformed values. */
+export function normalizeMaxSteps(value: unknown): number {
+    const parsed = typeof value === "number"
+        ? value
+        : typeof value === "string"
+            ? Number.parseInt(value, 10)
+            : Number.NaN;
+    return Number.isFinite(parsed)
+        ? Math.min(MAX_MAX_STEPS, Math.max(MIN_MAX_STEPS, Math.trunc(parsed)))
+        : DEFAULT_MAX_STEPS;
+}
+
 /**
  * Extended provider config with server-specific options.
  */
 export interface LlmProviderConfig extends LlmChatConfig {
     maxTokens?: number;
     temperature?: number;
+    /** Tool-loop ceiling injected from the stored option by `runChat()`. */
+    maxSteps?: number;
     /**
      * The search provider named by {@link LlmChatConfig.webSearchProviderId}, resolved by
      * `runChat()`. When set, web search goes through it instead of the model's built-in search.

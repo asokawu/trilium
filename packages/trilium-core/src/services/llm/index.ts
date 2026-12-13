@@ -4,7 +4,7 @@ import { getLog } from "../../services/log.js";
 import optionService from "../../services/options.js";
 
 import { createHostProvider } from "./host_providers.js";
-import type { LlmProvider, ModelInfo } from "./types.js";
+import { normalizeMaxSteps, type LlmProvider, type ModelInfo } from "./types.js";
 
 export { clearHostProviders, HOST_PROVIDED_TYPES, type HostProvidedType, registerHostProvider } from "./host_providers.js";
 
@@ -112,6 +112,14 @@ export function getSearchProviderSetup(searchProviderId: string | undefined): Ll
         getLog().error(`Failed to parse llmProviders option: ${e}`);
         return undefined;
     }
+}
+
+/**
+ * Tool-loop ceiling for a chat turn. The option covers both chat notes and the chat sidebar;
+ * a request cannot raise it beyond the stored value.
+ */
+export function getConfiguredMaxSteps(): number {
+    return normalizeMaxSteps(optionService.getOptionOrNull("llmMaxSteps"));
 }
 
 /**

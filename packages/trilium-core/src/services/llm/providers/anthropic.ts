@@ -160,7 +160,7 @@ export class AnthropicProvider extends BaseProvider {
             }
         };
 
-        this.addTools(streamOptions, config, 5);
+        this.addTools(streamOptions, config);
 
         return streamText(streamOptions);
     }

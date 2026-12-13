@@ -12,7 +12,7 @@ import { LLM_PERMISSION_MODES, type LlmMessage, type LlmStreamChunk } from "@tri
 import { getLog } from "../log.js";
 import { safeExtractMessageAndStackFromError } from "../utils/index.js";
 import { generateChatTitle } from "./chat_title.js";
-import { getProvider, getProviderByType, getSearchProviderSetup, getSelectedModel, hasConfiguredProviders, type LlmProvider, type LlmProviderConfig } from "./index.js";
+import { getConfiguredMaxSteps, getProvider, getProviderByType, getSearchProviderSetup, getSelectedModel, hasConfiguredProviders, type LlmProvider, type LlmProviderConfig } from "./index.js";
 import { formatStreamError, streamToChunks } from "./stream.js";
 import { closeToolApprovals, openToolApprovals, type ToolApprovals } from "./tool_approval.js";
 import { resolveToolRegistries, toolKind } from "./tools/index.js";
@@ -56,6 +56,8 @@ export async function* runChat(
     // `webSearch`, `toolApprovals` and `attachmentKinds` come from here only, never from the request.
     const config: LlmProviderConfig = {
         ...requestConfig,
+        // Always from the stored option: a request may select a model/tools, not raise its own budget.
+        maxSteps: getConfiguredMaxSteps(),
         webSearch: getSearchProviderSetup(requestConfig.webSearchProviderId),
         toolApprovals,
         attachmentKinds: undefined

@@ -4509,6 +4509,9 @@
   "llm": {
     "enabled": "AI features",
     "enabled_description": "Adds the AI chat sidebar and LLM chat notes, using the providers configured below.",
+    "chat_limits_title": "Chat limits",
+    "max_steps": "Tool steps per reply",
+    "max_steps_description": "Maximum number of tool calls and follow-ups in one reply. When the limit is reached, Trilium stops the turn with a progress summary. Range: 1–200.",
     "feature_not_enabled": "Enable the LLM experimental feature in Settings → Advanced → Experimental features to use AI integrations.",
     "add_provider": "Add Provider",
     "edit_provider_title": "Edit {{- name}}",
