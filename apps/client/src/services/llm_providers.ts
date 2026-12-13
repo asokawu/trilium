@@ -75,7 +75,7 @@ const OWN_AGENT_LOOP = new Set([ "claude-agent", "copilot-agent", "antigravity-a
  * Custom-endpoint models whose gateway serves web search as part of the chat call
  * (Tencent TokenHub's `web_search_options`). Keep in step with LocalProvider's model check.
  */
-const CUSTOM_BUILT_IN_WEB_SEARCH_MODEL = /^(?:hy3(?:[-_.]|$)|deepseek[-_]?v4(?:\.\d+)*(?:[-_.](?:flash|pro))?)/i;
+const CUSTOM_BUILT_IN_WEB_SEARCH_MODEL = /^(?:hy3|hy4|glm[-_]?5\.3(?:[-_]flash)?|deepseek[-_]?v4(?:\.\d+)*(?:[-_.](?:flash|pro))?)$/i;
 
 /** The web search of a chat turn, as the Tools menu shows it and as the turn is sent. */
 export interface WebSearchState {

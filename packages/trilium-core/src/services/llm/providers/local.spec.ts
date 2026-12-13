@@ -158,6 +158,12 @@ describe("LocalProvider", () => {
                 .toEqual([ CUSTOM_WEB_SEARCH_TOOL ]);
             expect(Object.keys(provider.buildTools({ model: "hy3", enableWebSearch: true })))
                 .toEqual([ CUSTOM_WEB_SEARCH_TOOL ]);
+            expect(Object.keys(provider.buildTools({ model: "hy4", enableWebSearch: true })))
+                .toEqual([ CUSTOM_WEB_SEARCH_TOOL ]);
+            expect(Object.keys(provider.buildTools({ model: "glm-5.3-flash", enableWebSearch: true })))
+                .toEqual([ CUSTOM_WEB_SEARCH_TOOL ]);
+            // hy4-flash is not in TokenHub's web-search support matrix.
+            expect(provider.buildTools({ model: "hy4-flash", enableWebSearch: true })).toEqual({});
             expect(provider.buildTools({ model: "llama3.2", enableWebSearch: true })).toEqual({});
             expect(provider.buildTools({ enableWebSearch: true })).toEqual({});
 

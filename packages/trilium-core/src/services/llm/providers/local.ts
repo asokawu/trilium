@@ -68,7 +68,7 @@ const CUSTOM_WEB_SEARCH_OPTIONS = { enable: true, search_source: "standard" } as
  * DeepSeek's versioned ids vary across gateways (`deepseek-v4.1-flash`,
  * `deepseek-v4-flash-0731`), so match the version and role rather than one id.
  */
-const CUSTOM_WEB_SEARCH_MODEL = /^(?:hy3(?:[-_.]|$)|deepseek[-_]?v4(?:\.\d+)*(?:[-_.](?:flash|pro))?)/i;
+const CUSTOM_WEB_SEARCH_MODEL = /^(?:hy3|hy4|glm[-_]?5\.3(?:[-_]flash)?|deepseek[-_]?v4(?:\.\d+)*(?:[-_.](?:flash|pro))?)$/i;
 
 /**
  * The two roots a card resolves to: the OpenAI-compatible paths hang off
@@ -175,7 +175,8 @@ export class LocalProvider extends BaseProvider {
     /**
      * Custom endpoints cannot expose an OpenAI SDK web-search tool, so mark the
      * request instead. The model id is essential: the marker is meaningful only
-     * for models the endpoint serves with its own search (`hy3`, DeepSeek V4).
+     * for models in the gateway's web-search matrix (`hy3`/`hy4`, DeepSeek V4,
+     * GLM-5.3).
      */
     protected override addWebSearchTool(tools: ToolSet, config: LlmProviderConfig): void {
         const modelId = config.model || this.defaultModel;
