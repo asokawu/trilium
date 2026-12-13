@@ -2828,6 +2828,7 @@
     "web_search_builtin": "Use the model's built-in search",
     "manage_search_providers": "Manage search providers…",
     "web_search_builtin_unsupported": "This model has no built-in web search. Choose a search provider instead.",
+    "web_search_builtin_unsupported_custom": "This endpoint doesn't provide built-in web search for this model. Use a gateway-supported model or a search provider.",
     "web_search_provider_unsupported": "This model's provider searches the web with its own tools.",
     "searched_with": "Searched with {{name}}",
     "tool_approval_prompt": "Allow this tool call?",

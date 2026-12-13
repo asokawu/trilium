@@ -3354,6 +3354,7 @@
     "web_search_builtin": "使用模型内置搜索",
     "manage_search_providers": "管理搜索提供商…",
     "web_search_builtin_unsupported": "此模型没有内置网络搜索。请改选搜索提供商。",
+    "web_search_builtin_unsupported_custom": "当前端点未为此模型提供内置联网搜索。请改用网关支持的模型，或选择搜索提供商。",
     "web_search_provider_unsupported": "此模型的提供商使用自己的工具进行网络搜索。",
     "searched_with": "已使用 {{name}} 搜索",
     "tool_approval_prompt": "允许此次工具调用吗？",

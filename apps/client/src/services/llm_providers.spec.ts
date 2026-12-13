@@ -92,13 +92,13 @@ describe("resolveWebSearch", () => {
 
         // hy4-flash is not in TokenHub's web-search support matrix.
         expect(resolve("openai-compatible", { modelId: "hy4-flash" }))
-            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported" });
+            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported_custom" });
 
         // An arbitrary custom model has no gateway search to call, even when built-in is chosen.
         expect(resolve("openai-compatible", { modelId: "llama3.2" }))
-            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported" });
+            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported_custom" });
         expect(resolve("openai-compatible"))
-            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported" });
+            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported_custom" });
     });
 
     it("searches through the chosen search provider, falling back to built-in once it is gone", () => {

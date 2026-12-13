@@ -111,7 +111,9 @@ export function resolveWebSearch({ modelProvider, modelId, enableWebSearch, enab
     );
     let builtInUnavailableKey: string | undefined;
     if (modelProvider && !hasBuiltInSearch) {
-        builtInUnavailableKey = "llm_chat.web_search_builtin_unsupported";
+        builtInUnavailableKey = modelProvider === "openai-compatible"
+            ? "llm_chat.web_search_builtin_unsupported_custom"
+            : "llm_chat.web_search_builtin_unsupported";
     } else if (modelProvider === "google" && enableNoteTools) {
         builtInUnavailableKey = "llm_chat.web_search_unavailable_gemini";
     }
