@@ -2,7 +2,7 @@ import type { LlmStreamChunk } from "@triliumnext/commons";
 import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { describeStreamError, formatStreamError, type StreamOptions, streamToChunks } from "./stream.js";
+import { buildEarlyStopMessage, describeStreamError, formatStreamError, type StreamOptions, streamToChunks } from "./stream.js";
 import { TOOL_CALL_DECLINED_REASON } from "./tool_approval.js";
 import type { ModelPricing, StreamResult } from "./types.js";
 
@@ -74,6 +74,40 @@ describe("streamToChunks", () => {
             },
             { type: "done" }
         ]);
+    });
+
+    it("adds a progress summary when the tool loop ends without a final answer", async () => {
+        const chunks = await collect(fakeResult(
+            [
+                { type: "tool-call", toolCallId: "c1", toolName: "get_note_content", input: { noteId: "n1" } },
+                { type: "tool-result", toolCallId: "c1", toolName: "get_note_content", output: "content" },
+                { type: "tool-call", toolCallId: "c2", toolName: "search_notes", input: { query: "q" } },
+                { type: "finish-step", finishReason: "tool-calls" },
+                { type: "finish", finishReason: "tool-calls" }
+            ],
+            Promise.resolve({ inputTokens: 10, outputTokens: 5 })
+        ), { maxSteps: 50 });
+
+        const texts = chunks.filter((c): c is Extract<LlmStreamChunk, { type: "text" }> => c.type === "text");
+        expect(texts).toHaveLength(1);
+        expect(texts[0].content).toContain("stopped early");
+        expect(texts[0].content).toContain("Tool calls: 2 (1 succeeded, 0 failed");
+        expect(texts[0].content).toContain("`get_note_content`: 1");
+        expect(texts[0].content).toContain("Reply with “continue”");
+        expect(chunks.at(-1)).toEqual({ type: "done" });
+    });
+
+    it("does not add the fallback when the model finishes normally", async () => {
+        const chunks = await collect(fakeResult(
+            [
+                { type: "text-delta", text: "Done." },
+                { type: "finish-step", finishReason: "stop" },
+                { type: "finish", finishReason: "stop" }
+            ],
+            Promise.resolve({ inputTokens: 10, outputTokens: 5 })
+        ), { maxSteps: 50 });
+
+        expect(chunks.filter(c => c.type === "text").map(c => (c as { content: string }).content)).toEqual([ "Done." ]);
     });
 
     it("does not mask a real stream error with the generic 'No output generated' error", async () => {
@@ -410,6 +444,25 @@ describe("describeStreamError", () => {
     it("falls back to name and message for a plain Error, and stringifies a non-Error", () => {
         expect(describeStreamError(new TypeError("bad input"))).toEqual({ message: "TypeError: bad input" });
         expect(describeStreamError("just a string")).toEqual({ message: "just a string" });
+    });
+});
+
+describe("buildEarlyStopMessage", () => {
+    it("normalizes the displayed limit and counts every tool call", () => {
+        const message = buildEarlyStopMessage({
+            maxSteps: 999,
+            stepCount: 50,
+            toolCalls: [ "search_notes", "get_note_content", "search_notes" ],
+            toolResults: [
+                { name: "search_notes", isError: false },
+                { name: "get_note_content", isError: true }
+            ]
+        });
+
+        expect(message).toContain("after 50 steps");
+        expect(message).toContain("configured limit is 200");
+        expect(message).toContain("Tool calls: 3 (1 succeeded, 1 failed or declined)");
+        expect(message).toContain("- `search_notes`: 2");
     });
 });
 

@@ -6,7 +6,7 @@ import { isToolErrorResult, type LlmErrorDetails, type LlmStreamChunk } from "@t
 import { APICallError, type LanguageModelUsage } from "ai";
 
 import { TOOL_CALL_DECLINED_REASON } from "./tool_approval.js";
-import type { ModelPricing, StreamResult, TurnReport, TurnSteps } from "./types.js";
+import { type ModelPricing, normalizeMaxSteps, type StreamResult, type TurnReport, type TurnSteps } from "./types.js";
 
 // Cache pricing assumes Anthropic's 5-min ephemeral rates (writes 1.25× input, reads 0.1× input).
 // OpenAI/Gemini bill caches differently but the gap is small compared to the current behaviour
@@ -53,6 +53,8 @@ export interface StreamOptions {
     pricing?: ModelPricing;
     /** Reads the finished turn's steps; what it reports wins over `model` and the cost from `pricing`. */
     describeTurn?: (steps: TurnSteps) => Promise<TurnReport>;
+    /** The turn's configured step ceiling, for the early-stop fallback. */
+    maxSteps?: number;
 }
 
 /** Longest response body forwarded to the client; error bodies are normally tiny JSON payloads. */
@@ -128,6 +130,10 @@ function errorChunk(error: unknown): Extract<LlmStreamChunk, { type: "error" }> 
  */
 export async function* streamToChunks(result: StreamResult, options: StreamOptions = {}): AsyncIterable<LlmStreamChunk> {
     let errorEmitted = false;
+    let lastFinishReason: string | undefined;
+    const toolCalls: string[] = [];
+    const toolResults: { name: string; isError: boolean }[] = [];
+    let stepCount = 0;
     try {
         for await (const part of result.fullStream) {
             switch (part.type) {
@@ -156,6 +162,7 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
                     break;
 
                 case "tool-call":
+                    toolCalls.push(part.toolName);
                     yield {
                         type: "tool_use",
                         toolCallId: part.toolCallId,
@@ -167,6 +174,7 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
                 case "tool-result": {
                     const output = part.output;
                     const isError = isToolErrorResult(output);
+                    toolResults.push({ name: part.toolName, isError });
                     yield {
                         type: "tool_result",
                         toolCallId: part.toolCallId,
@@ -180,6 +188,7 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
                 }
 
                 case "tool-output-denied":
+                    toolResults.push({ name: part.toolName, isError: true });
                     yield {
                         type: "tool_result",
                         toolCallId: part.toolCallId,
@@ -202,11 +211,24 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
                     }
                     break;
 
+                case "finish-step":
+                    stepCount++;
+                    lastFinishReason = part.finishReason;
+                    break;
+
+                case "finish":
+                    lastFinishReason = part.finishReason;
+                    break;
+
                 case "error":
                     errorEmitted = true;
                     yield errorChunk(part.error);
                     break;
             }
+        }
+
+        if (!errorEmitted && lastFinishReason === "tool-calls") {
+            yield { type: "text", content: buildEarlyStopMessage({ maxSteps: options.maxSteps, stepCount, toolCalls, toolResults }) };
         }
 
         // Get usage information after the stream completes. Use `totalUsage`, which
@@ -248,6 +270,48 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
             yield errorChunk(error);
         }
     }
+}
+
+/**
+ * A final answer written by Trilium when the model used up its tool budget instead of finishing.
+ *
+ * It is deliberately a plain `text` chunk so it lands in the same assistant message as the
+ * partial answer and needs no new client chunk type. The counts come from the stream's own
+ * tool-call/result parts, so they describe what this turn actually did rather than guessing.
+ */
+export function buildEarlyStopMessage({ maxSteps: configuredMaxSteps, stepCount, toolCalls, toolResults }: {
+    maxSteps?: number;
+    stepCount: number;
+    toolCalls: string[];
+    toolResults: { name: string; isError: boolean }[];
+}): string {
+    const maxSteps = normalizeMaxSteps(configuredMaxSteps);
+    const counts = new Map<string, number>();
+    for (const name of toolCalls) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    const tools = [ ...counts.entries() ]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([ name, count ]) => `- \`${name}\`: ${count}`)
+        .join("\n");
+    const failed = toolResults.filter(r => r.isError).length;
+    const succeeded = toolResults.length - failed;
+
+    return [
+        "> [!WARNING]",
+        "> **This reply stopped early: the tool-step limit was reached.**",
+        "",
+        `Trilium stopped the turn after ${stepCount} step${stepCount === 1 ? "" : "s"} because the model was still calling tools. The configured limit is ${maxSteps}.`,
+        "",
+        "**Progress so far**",
+        `- Tool calls: ${toolCalls.length} (${succeeded} succeeded, ${failed} failed or declined).`,
+        tools ? `- By tool:\n${tools}` : "- No tool calls were recorded.",
+        "",
+        "**Suggested next step**",
+        "Reply with “continue” to ask the model to summarize what it has already gathered and finish the remaining work. If the task genuinely needs more tool rounds, raise this limit under Options → AI / LLM → Tool steps per reply (allowed range: 1–200).",
+        "",
+        "This is a Trilium fallback message, not the model's own final answer."
+    ].join("\n");
 }
 
 /** The provider's report on the finished turn. A report that fails leaves the request's own model and price. */

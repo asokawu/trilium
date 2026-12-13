@@ -106,6 +106,7 @@ export async function* runChat(
                 model: modelDisplayName,
                 provider: provider.name,
                 pricing,
+                maxSteps: config.maxSteps,
                 describeTurn: describeTurn && (steps => describeTurn(steps, modelId, storedName))
             });
 
