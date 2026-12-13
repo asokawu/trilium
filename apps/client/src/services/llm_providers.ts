@@ -71,6 +71,12 @@ const BUILT_IN_WEB_SEARCH = new Set([ "anthropic", "openai", "google", "deepseek
 /** Provider types that run their own agent loop, which takes no tool from Trilium's chat. */
 const OWN_AGENT_LOOP = new Set([ "claude-agent", "copilot-agent", "antigravity-agent", "codex-agent" ]);
 
+/**
+ * Custom-endpoint models whose gateway serves web search as part of the chat call
+ * (Tencent TokenHub's `web_search_options`). Keep in step with LocalProvider's model check.
+ */
+const CUSTOM_BUILT_IN_WEB_SEARCH_MODEL = /^(?:hy3(?:[-_.]|$)|deepseek[-_]?v4(?:\.\d+)*(?:[-_.](?:flash|pro))?)/i;
+
 /** The web search of a chat turn, as the Tools menu shows it and as the turn is sent. */
 export interface WebSearchState {
     /** The marked choice: `"disabled"`, `"builtin"`, or the config id of a search provider. */
@@ -86,18 +92,25 @@ export interface WebSearchState {
 }
 
 /**
- * Resolve the chat's web search for a model of `modelProvider`. `searchProviderId` is the
- * `llmWebSearchProvider` option; one that names no configured search provider means built-in.
+ * Resolve the chat's web search for a model of `modelProvider`. `modelId` matters for
+ * custom endpoints, where only models known to serve their own search can use the built-in
+ * choice. `searchProviderId` is the `llmWebSearchProvider` option; one that names no
+ * configured search provider means built-in.
  */
-export function resolveWebSearch({ modelProvider, enableWebSearch, enableNoteTools, searchProviderId, searchProviders }: {
+export function resolveWebSearch({ modelProvider, modelId, enableWebSearch, enableNoteTools, searchProviderId, searchProviders }: {
     modelProvider: string | undefined;
+    modelId?: string;
     enableWebSearch: boolean;
     enableNoteTools: boolean;
     searchProviderId: string;
     searchProviders: SearchProviderOption[];
 }): WebSearchState {
+    const hasBuiltInSearch = !!modelProvider && (
+        BUILT_IN_WEB_SEARCH.has(modelProvider)
+        || (modelProvider === "openai-compatible" && !!modelId && CUSTOM_BUILT_IN_WEB_SEARCH_MODEL.test(modelId))
+    );
     let builtInUnavailableKey: string | undefined;
-    if (modelProvider && !BUILT_IN_WEB_SEARCH.has(modelProvider)) {
+    if (modelProvider && !hasBuiltInSearch) {
         builtInUnavailableKey = "llm_chat.web_search_builtin_unsupported";
     } else if (modelProvider === "google" && enableNoteTools) {
         builtInUnavailableKey = "llm_chat.web_search_unavailable_gemini";

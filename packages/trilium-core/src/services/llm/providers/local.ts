@@ -16,9 +16,12 @@
  */
 
 import { createOpenAI, type OpenAIProvider as OpenAISDKProvider } from "@ai-sdk/openai";
+import { tool, type ToolSet } from "ai";
+import { z } from "zod";
+
 import { getLog } from "../../../services/log.js";
 
-import type { ModelInfo, ModelPricing } from "../types.js";
+import type { LlmProviderConfig, ModelInfo, ModelPricing } from "../types.js";
 import { BaseProvider, type RemoteModel } from "./base_provider.js";
 import { fetchFailureReason, llmFetch } from "./fetch.js";
 
@@ -49,6 +52,23 @@ const TITLE_MODEL_MAX_PARAMS_B = 4;
 
 /** Id shapes that suggest a small model, used when no parameter count is reported. */
 const SMALL_MODEL_NAME = /small|mini|tiny|phi|gemma.*2b/i;
+
+/**
+ * Marker tool for a custom endpoint's own web search. The AI SDK has no field for an
+ * endpoint-specific body option, so the tool is put in the request and removed by
+ * {@link LocalProvider.createFetch}, which replaces it with `web_search_options`.
+ */
+export const CUSTOM_WEB_SEARCH_TOOL = "__custom_built_in_web_search";
+
+/** Tencent TokenHub exposes web search through this Chat Completions body field. */
+const CUSTOM_WEB_SEARCH_OPTIONS = { enable: true, search_source: "standard" } as const;
+
+/**
+ * Custom-endpoint models known to answer through TokenHub's `web_search_options`.
+ * DeepSeek's versioned ids vary across gateways (`deepseek-v4.1-flash`,
+ * `deepseek-v4-flash-0731`), so match the version and role rather than one id.
+ */
+const CUSTOM_WEB_SEARCH_MODEL = /^(?:hy3(?:[-_.]|$)|deepseek[-_]?v4(?:\.\d+)*(?:[-_.](?:flash|pro))?)/i;
 
 /**
  * The two roots a card resolves to: the OpenAI-compatible paths hang off
@@ -105,7 +125,7 @@ export class LocalProvider extends BaseProvider {
         this.openai = createOpenAI({
             apiKey: apiKey || PLACEHOLDER_API_KEY,
             baseURL: this.apiBaseURL,
-            fetch: llmFetch
+            fetch: this.createFetch()
         });
     }
 
@@ -114,6 +134,58 @@ export class LocalProvider extends BaseProvider {
         // defaults to the OpenAI Responses API, which most self-hosted runtimes
         // don't implement (Ollama only since 0.13.3).
         return this.openai.chat(modelId);
+    }
+
+    /**
+     * Turn the marker left by {@link addWebSearchTool} into the endpoint's native
+     * web-search field. The marker never leaves the process: it is removed from
+     * the JSON body before the request reaches the endpoint, whether or not the
+     * model also received note tools.
+     */
+    private createFetch(): typeof globalThis.fetch {
+        return async (input, init) => {
+            if (typeof init?.body !== "string") {
+                return llmFetch(input, init);
+            }
+
+            let body: Record<string, unknown>;
+            try {
+                body = JSON.parse(init.body);
+            } catch {
+                return llmFetch(input, init);
+            }
+
+            const tools = body.tools;
+            if (!Array.isArray(tools) || !tools.some(isCustomWebSearchMarker)) {
+                return llmFetch(input, init);
+            }
+
+            const remainingTools = tools.filter(entry => !isCustomWebSearchMarker(entry));
+            return llmFetch(input, {
+                ...init,
+                body: JSON.stringify({
+                    ...body,
+                    ...(remainingTools.length > 0 ? { tools: remainingTools } : { tools: undefined }),
+                    web_search_options: CUSTOM_WEB_SEARCH_OPTIONS
+                })
+            });
+        };
+    }
+
+    /**
+     * Custom endpoints cannot expose an OpenAI SDK web-search tool, so mark the
+     * request instead. The model id is essential: the marker is meaningful only
+     * for models the endpoint serves with its own search (`hy3`, DeepSeek V4).
+     */
+    protected override addWebSearchTool(tools: ToolSet, config: LlmProviderConfig): void {
+        const modelId = config.model || this.defaultModel;
+        if (this.kind !== "openai-compatible" || !CUSTOM_WEB_SEARCH_MODEL.test(modelId)) {
+            return;
+        }
+        tools[CUSTOM_WEB_SEARCH_TOOL] = tool({
+            description: "Reserved marker for the endpoint's built-in web search; replaced before the request is sent.",
+            inputSchema: z.object({})
+        });
     }
 
     /**
@@ -277,6 +349,12 @@ export class LocalProvider extends BaseProvider {
             ?? models.find(m => SMALL_MODEL_NAME.test(m.id));
         this.titleModel = small?.id ?? this.defaultModel;
     }
+}
+
+/** Whether a serialized tool is the built-in-search marker this provider added. */
+function isCustomWebSearchMarker(value: unknown): boolean {
+    const fn = (value as { function?: { name?: unknown } } | null)?.function;
+    return typeof fn === "object" && fn !== null && fn.name === CUSTOM_WEB_SEARCH_TOOL;
 }
 
 /**

@@ -240,7 +240,7 @@ export default function ChatInputBar({
     const currentModel = resolveSelectedModel(chat.availableModels, chat.selectedModel, chat.selectedProvider, chat.selectedProviderId);
     const isSelectedModel = (m: ModelOption) => m === currentModel;
     const unreadableReasons = getUnreadableReasons(currentModel, chat.pendingAttachments);
-    const { webSearch, searchProviders, chooseWebSearch } = useChatWebSearch(chat, currentModel?.provider, onWebSearchChange);
+    const { webSearch, searchProviders, chooseWebSearch } = useChatWebSearch(chat, currentModel?.provider, currentModel?.id, onWebSearchChange);
     // Null until the window is close enough to matter, and null (rather than a guess) when
     // the model advertises no window at all. See chat_context_usage.
     const contextUsage = computeContextUsage({

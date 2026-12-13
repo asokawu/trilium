@@ -387,7 +387,7 @@ export abstract class BaseProvider implements LlmProvider {
     /**
      * Add provider-specific web search tool. Override in subclasses that support it.
      */
-    protected addWebSearchTool(_tools: ToolSet): void {}
+    protected addWebSearchTool(_tools: ToolSet, _config: LlmProviderConfig): void {}
 
     /**
      * Build the tool set based on config.
@@ -400,7 +400,7 @@ export abstract class BaseProvider implements LlmProvider {
                 tools.web_search = createWebSearchTool(config.webSearch);
                 tools.read_web_page = createReadWebPageTool();
             } else {
-                this.addWebSearchTool(tools);
+                this.addWebSearchTool(tools, config);
             }
         }
 

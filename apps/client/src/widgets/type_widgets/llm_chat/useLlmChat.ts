@@ -1,5 +1,5 @@
 import type {
-    LlmCitation, LlmMessage, LlmMessagePart, LlmModelInfo, LlmPermissionMode, LlmReasoningEffort,
+    LlmCitation, LlmMessage, LlmMessagePart, LlmPermissionMode, LlmReasoningEffort,
     LlmStreamStatus, LlmToolApprovalAnswer, LlmUsage
 } from "@triliumnext/commons";
 import {
@@ -682,6 +682,7 @@ export function useLlmChat(
         const selectedModelProvider = selectedProvider ?? matchedModel?.provider;
         const webSearch = resolveWebSearch({
             modelProvider: selectedModelProvider,
+            modelId: selectedModel || matchedModel?.id,
             enableWebSearch,
             enableNoteTools,
             searchProviderId: optionService.get("llmWebSearchProvider") ?? "",

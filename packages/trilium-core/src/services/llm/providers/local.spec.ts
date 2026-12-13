@@ -25,9 +25,8 @@ vi.mock("ai", async (importOriginal) => {
     return { ...actual, generateText: generateTextMock };
 });
 
-import { LocalProvider } from "./local.js";
+import { CUSTOM_WEB_SEARCH_TOOL, LocalProvider } from "./local.js";
 import { installGlobalFetchAsApiTransport } from "../../../test/request_provider.js";
-import { llmFetch } from "./fetch.js";
 
 // A provider reaches its endpoint through the request provider rather than the global `fetch`, so
 // the specs that stub that global need one installed which leads back to it.
@@ -98,46 +97,46 @@ describe("LocalProvider", () => {
     describe("endpoint resolution", () => {
         it("prefills each card's default endpoint", () => {
             new LocalProvider("ollama");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:11434/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:11434/v1", fetch: expect.any(Function) });
 
             new LocalProvider("lmstudio");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:1234/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:1234/v1", fetch: expect.any(Function) });
         });
 
         it("accepts a URL written with or without the /v1 suffix", () => {
             new LocalProvider("openai-compatible", "", "http://box:8080");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://box:8080/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://box:8080/v1", fetch: expect.any(Function) });
 
             new LocalProvider("openai-compatible", "", "http://box:8080/v1");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://box:8080/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://box:8080/v1", fetch: expect.any(Function) });
         });
 
         it("keeps a path prefix intact (proxied endpoints)", () => {
             new LocalProvider("openai-compatible", "", "https://proxy.example.com/llm/v1");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "https://proxy.example.com/llm/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "https://proxy.example.com/llm/v1", fetch: expect.any(Function) });
         });
 
         it("uses a path-carrying URL as entered, appending /v1 only to a bare host", () => {
             // Zhipu serves its OpenAI-compatible API under /v4, so /v1 must not be appended.
             new LocalProvider("openai-compatible", "", "https://open.bigmodel.cn/api/paas/v4");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "https://open.bigmodel.cn/api/paas/v4", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "https://open.bigmodel.cn/api/paas/v4", fetch: expect.any(Function) });
 
             // A path naming no version is used as entered too — appending /v1 would invent a route.
             new LocalProvider("openai-compatible", "", "https://gateway.example.com/openai");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "https://gateway.example.com/openai", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "https://gateway.example.com/openai", fetch: expect.any(Function) });
         });
 
         it("forwards a supplied API key to the SDK", () => {
             new LocalProvider("openai-compatible", "sk-proxy", "http://box:8080/v1");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "sk-proxy", baseURL: "http://box:8080/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "sk-proxy", baseURL: "http://box:8080/v1", fetch: expect.any(Function) });
         });
 
         it("falls back to the card's default for an invalid URL, but rejects one it cannot replace", () => {
             new LocalProvider("ollama", "", "not a url");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:11434/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:11434/v1", fetch: expect.any(Function) });
 
             new LocalProvider("ollama", "", "ftp://example.com");
-            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:11434/v1", fetch: llmFetch });
+            expect(createOpenAiMock).toHaveBeenLastCalledWith({ apiKey: "local", baseURL: "http://localhost:11434/v1", fetch: expect.any(Function) });
 
             // The generic card has no default to fall back to.
             expect(() => new LocalProvider("openai-compatible", "", "not a url")).toThrow(/Invalid base URL/);
@@ -147,6 +146,68 @@ describe("LocalProvider", () => {
         it("chats through the Chat Completions API, which every runtime supports", () => {
             const provider = new LocalProvider("ollama") as any;
             expect(provider.createModel("llama3.2")).toEqual({ modelId: "llama3.2" });
+        });
+    });
+
+    describe("custom endpoint built-in web search", () => {
+        const custom = () => new LocalProvider("openai-compatible", "sk-token", "https://tokenhub.tencentmaas.com/v1") as any;
+
+        it("marks only custom-endpoint models whose gateway serves their own search", () => {
+            const provider = custom();
+            expect(Object.keys(provider.buildTools({ model: "deepseek-v4.1-flash", enableWebSearch: true })))
+                .toEqual([ CUSTOM_WEB_SEARCH_TOOL ]);
+            expect(Object.keys(provider.buildTools({ model: "hy3", enableWebSearch: true })))
+                .toEqual([ CUSTOM_WEB_SEARCH_TOOL ]);
+            expect(provider.buildTools({ model: "llama3.2", enableWebSearch: true })).toEqual({});
+            expect(provider.buildTools({ enableWebSearch: true })).toEqual({});
+
+            const ollama = new LocalProvider("ollama") as any;
+            expect(ollama.buildTools({ model: "deepseek-v4.1-flash", enableWebSearch: true })).toEqual({});
+        });
+
+        it("replaces the marker with the gateway's web-search option before sending", async () => {
+            const fetchWithSearch = custom().createFetch();
+            const original = {
+                model: "deepseek-v4.1-flash",
+                messages: [{ role: "user", content: "latest?" }],
+                tools: [
+                    { type: "function", function: { name: "get_weather" } },
+                    { type: "function", function: { name: CUSTOM_WEB_SEARCH_TOOL } }
+                ]
+            };
+            fetchMock.mockResolvedValue(json({}));
+
+            await fetchWithSearch("https://tokenhub.tencentmaas.com/v1/chat/completions", {
+                method: "POST",
+                body: JSON.stringify(original)
+            });
+
+            expect(fetchMock).toHaveBeenCalledOnce();
+            const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+            expect(url).toBe("https://tokenhub.tencentmaas.com/v1/chat/completions");
+            const sent = JSON.parse(String(init.body));
+            expect(sent.web_search_options).toEqual({ enable: true, search_source: "standard" });
+            expect(sent.tools).toEqual([ { type: "function", function: { name: "get_weather" } } ]);
+            expect(sent.messages).toEqual(original.messages);
+        });
+
+        it("drops an empty tools array and leaves unmarked requests unchanged", async () => {
+            const fetchWithSearch = custom().createFetch();
+            fetchMock.mockResolvedValue(json({}));
+
+            await fetchWithSearch("https://tokenhub.tencentmaas.com/v1/chat/completions", {
+                method: "POST",
+                body: JSON.stringify({ model: "deepseek-v4.1-flash", tools: [
+                    { type: "function", function: { name: CUSTOM_WEB_SEARCH_TOOL } }
+                ] })
+            });
+            expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)))
+                .toEqual({ model: "deepseek-v4.1-flash", web_search_options: { enable: true, search_source: "standard" } });
+
+            fetchMock.mockClear();
+            const plain = JSON.stringify({ model: "llama3.2", messages: [] });
+            await fetchWithSearch("https://tokenhub.tencentmaas.com/v1/chat/completions", { method: "POST", body: plain });
+            expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].body).toBe(plain);
         });
     });
 

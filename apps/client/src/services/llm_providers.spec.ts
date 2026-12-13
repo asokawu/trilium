@@ -80,6 +80,19 @@ describe("resolveWebSearch", () => {
         expect(resolve("google", { enableNoteTools: true })).toMatchObject({ enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_unavailable_gemini" });
     });
 
+    it("enables built-in search for custom-endpoint models whose gateway provides it", () => {
+        expect(resolve("openai-compatible", { modelId: "deepseek-v4.1-flash" }))
+            .toEqual({ choice: "builtin", enableWebSearch: true, webSearchProviderId: undefined });
+        expect(resolve("openai-compatible", { modelId: "hy3" }))
+            .toMatchObject({ choice: "builtin", enableWebSearch: true });
+
+        // An arbitrary custom model has no gateway search to call, even when built-in is chosen.
+        expect(resolve("openai-compatible", { modelId: "llama3.2" }))
+            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported" });
+        expect(resolve("openai-compatible"))
+            .toMatchObject({ choice: "builtin", enableWebSearch: false, builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported" });
+    });
+
     it("searches through the chosen search provider, falling back to built-in once it is gone", () => {
         expect(resolve("ollama", { searchProviderId: "s1" })).toEqual({ choice: "s1", enableWebSearch: true, webSearchProviderId: "s1", builtInUnavailableKey: "llm_chat.web_search_builtin_unsupported" });
         expect(resolve("google", { searchProviderId: "s1", enableNoteTools: true })).toMatchObject({ enableWebSearch: true, webSearchProviderId: "s1" });

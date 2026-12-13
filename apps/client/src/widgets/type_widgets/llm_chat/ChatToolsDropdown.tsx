@@ -136,13 +136,14 @@ export default function ChatToolsDropdown({ enableNoteTools, onNoteToolsChange, 
 }
 
 /**
- * The chat's web search for a model of `modelProvider`, resolved as `useLlmChat` resolves it for
- * sending so the menu marks what the turn will use, with the search providers to offer and the
- * handler for a choice. `onChange` runs after every choice.
+ * The chat's web search for a model of `modelProvider` and `modelId`, resolved as `useLlmChat`
+ * resolves it for sending so the menu marks what the turn will use, with the search providers
+ * to offer and the handler for a choice. `onChange` runs after every choice.
  */
 export function useChatWebSearch(
     chat: Pick<UseLlmChatReturn, "enableWebSearch" | "enableNoteTools" | "setEnableWebSearch">,
     modelProvider: string | undefined,
+    modelId: string | undefined,
     onChange?: () => void
 ) {
     const [ llmProviders ] = useTriliumOption("llmProviders");
@@ -151,6 +152,7 @@ export function useChatWebSearch(
     const searchProviders = useMemo(readSearchProviders, [ llmProviders ]);
     const webSearch = resolveWebSearch({
         modelProvider,
+        modelId,
         enableWebSearch: chat.enableWebSearch,
         enableNoteTools: chat.enableNoteTools,
         searchProviderId,

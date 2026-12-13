@@ -227,12 +227,12 @@ describe("ChatToolsDropdown", () => {
 describe("useChatWebSearch", () => {
     const OPENAI = { id: "o1", name: "OpenAI", provider: "openai" };
 
-    function mountHook(modelProvider: string | undefined) {
+    function mountHook(modelProvider: string | undefined, modelId?: string) {
         const chat = { enableWebSearch: true, enableNoteTools: false, setEnableWebSearch: vi.fn() };
         const onChange = vi.fn();
         let result: ReturnType<typeof useChatWebSearch> | undefined;
         function Probe() {
-            result = useChatWebSearch(chat, modelProvider, onChange);
+            result = useChatWebSearch(chat, modelProvider, modelId, onChange);
             return null;
         }
         host = document.body.appendChild(document.createElement("div"));
@@ -261,6 +261,14 @@ describe("useChatWebSearch", () => {
         rerender();
         expect(current().searchProviders).toEqual([]);
         expect(current().webSearch).toMatchObject({ choice: "builtin", enableWebSearch: true, webSearchProviderId: undefined });
+    });
+
+    it("keeps built-in search usable for a custom endpoint model the gateway serves", () => {
+        mocks.stored = {};
+        const { current } = mountHook("openai-compatible", "deepseek-v4.1-flash");
+
+        expect(current().webSearch).toMatchObject({ choice: "builtin", enableWebSearch: true });
+        expect(current().webSearch.builtInUnavailableKey).toBeUndefined();
     });
 
     it("turns web search on with the chosen source, which every chat shares, or off for this chat only", () => {
