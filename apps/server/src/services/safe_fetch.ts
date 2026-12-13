@@ -11,6 +11,10 @@ const MAX_REDIRECTS = 5;
 
 const ALLOWED_IP_RANGES = new Set(["unicast"]);
 
+/** DNS lookups on this machine occasionally fail once and succeed on the next try. */
+const DNS_LOOKUP_ATTEMPTS = 3;
+const DNS_RETRY_BASE_DELAY_MS = 150;
+
 /**
  * What the default set refuses, minus the ranges a self-hosted service is actually served on.
  *
@@ -72,6 +76,27 @@ function isBlockedIP(ip: string, allowedRanges: ReadonlySet<string>): boolean {
 }
 
 /**
+ * DNS on the host is occasionally transiently unavailable. Retry only the lookup — before any
+ * bytes are sent — so a failed name resolution does not abort a whole model turn, while a request
+ * that already reached the wire is never replayed.
+ */
+async function lookupWithRetry(host: string): Promise<dns.LookupAddress[]> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < DNS_LOOKUP_ATTEMPTS; attempt++) {
+        try {
+            return await dns.promises.lookup(host, { all: true });
+        } catch (error) {
+            lastError = error;
+            if (attempt < DNS_LOOKUP_ATTEMPTS - 1) {
+                await new Promise(resolve => setTimeout(resolve, DNS_RETRY_BASE_DELAY_MS * (attempt + 1)));
+            }
+        }
+    }
+    const code = (lastError as NodeJS.ErrnoException | undefined)?.code;
+    throw new ValidationError(code ? `Could not resolve hostname (${code})` : "Could not resolve hostname");
+}
+
+/**
  * Resolves the hostname to IP addresses and verifies none are private/reserved.
  * Returns the validated addresses so they can be pinned for the actual connection.
  */
@@ -90,12 +115,7 @@ async function validateHostResolution(hostname: string, allowPrivateNetwork = fa
         return [{ address: host, family: net.isIP(host) as 4 | 6 }];
     }
 
-    let addresses: dns.LookupAddress[];
-    try {
-        addresses = await dns.promises.lookup(host, { all: true });
-    } catch {
-        throw new ValidationError("Could not resolve hostname");
-    }
+    const addresses = await lookupWithRetry(host);
 
     for (const addr of addresses) {
         if (isBlockedIP(addr.address, allowedRanges)) {

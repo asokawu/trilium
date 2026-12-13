@@ -70,6 +70,10 @@ describe("validateUrl", () => {
 });
 
 describe("validateHostResolution", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it("rejects private IPv4 literals", async () => {
         await expect(validateHostResolution("127.0.0.1")).rejects.toThrow("private/internal");
         await expect(validateHostResolution("10.0.0.1")).rejects.toThrow("private/internal");
@@ -147,10 +151,22 @@ describe("validateHostResolution", () => {
         ]);
     });
 
-    it("rejects hostnames that fail to resolve", async () => {
-        vi.spyOn(dns.promises, "lookup").mockRejectedValueOnce(new Error("ENOTFOUND"));
+    it("retries a transient DNS failure before resolving", async () => {
+        const addresses = [ { address: "93.184.216.34", family: 4 } ] as unknown as dns.LookupAddress[];
+        const lookup = vi.spyOn(dns.promises, "lookup")
+            .mockRejectedValueOnce(Object.assign(new Error("temporary failure"), { code: "EAI_AGAIN" }))
+            .mockResolvedValueOnce(addresses);
 
-        await expect(validateHostResolution("nonexistent.invalid")).rejects.toThrow("Could not resolve hostname");
+        await expect(validateHostResolution("example.com")).resolves.toEqual(addresses);
+        expect(lookup).toHaveBeenCalledTimes(2);
+    });
+
+    it("rejects hostnames that fail to resolve after the retries", async () => {
+        const lookup = vi.spyOn(dns.promises, "lookup")
+            .mockRejectedValue(Object.assign(new Error("not found"), { code: "ENOTFOUND" }));
+
+        await expect(validateHostResolution("nonexistent.invalid")).rejects.toThrow("Could not resolve hostname (ENOTFOUND)");
+        expect(lookup).toHaveBeenCalledTimes(3);
     });
 });
 
