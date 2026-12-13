@@ -46,4 +46,21 @@ describe("Backend log API (core)", () => {
         expect(typeof res.body).toBe("string");
         expect(res.body.length).toBeGreaterThan(0);
     });
+
+    it("returns LLM call log lines as text", async () => {
+        vi.spyOn(getLog(), "getLlmCallLog").mockReturnValue('{"id":"1"}\n{"id":"2"}');
+
+        const res = await api.get<string>("/api/llm-call-log?limit=5");
+        expect(res.status).toBe(200);
+        expect(res.body).toBe('{"id":"1"}\n{"id":"2"}');
+    });
+
+    it("returns a fallback message when no LLM call log is available", async () => {
+        vi.spyOn(getLog(), "getLlmCallLog").mockReturnValue(null);
+
+        const res = await api.get<string>("/api/llm-call-log");
+        expect(res.status).toBe(200);
+        expect(typeof res.body).toBe("string");
+        expect(res.body.length).toBeGreaterThan(0);
+    });
 });

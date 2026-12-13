@@ -15,7 +15,11 @@
  * `safe_fetch`, which is where the address is actually vetted.
  */
 
+import { getLog, type LlmCallLogEntry } from "../../log.js";
 import { getRequestProvider } from "../../request.js";
+
+const REDACTED = "[REDACTED]";
+const SENSITIVE_KEY = /^(?:authorization|proxy-authorization|api[-_]?key|x-api-key|x-goog-api-key|token|access[-_]?token|refresh[-_]?token|secret|password|cookie|set-cookie|session)$/i;
 
 /**
  * A `fetch` for a provider endpoint, in the shape the AI SDKs take as their `fetch` option.
@@ -24,8 +28,186 @@ import { getRequestProvider } from "../../request.js";
  * is the page's own `fetch`, which is all that runtime has and all it needs. Each implementation
  * says why on itself.
  */
-export const llmFetch: typeof globalThis.fetch = async (input, init) =>
-    await getRequestProvider().fetchApi(urlOf(input), init ?? {}, { allowPrivateNetwork: true });
+export const llmFetch: typeof globalThis.fetch = async (input, init) => {
+    const url = urlOf(input);
+    const method = init?.method ?? "GET";
+    const requestBody = parseBody(init?.body);
+    const started = Date.now();
+    const entry: LlmCallLogEntry = {
+        id: newLogId(),
+        timestamp: new Date().toISOString(),
+        method: method.toUpperCase(),
+        url: redactUrl(url),
+        request: {
+            headers: headerRecord(init?.headers),
+            body: redactValue(requestBody)
+        }
+    };
+
+    try {
+        const response = await getRequestProvider().fetchApi(url, init ?? {}, { allowPrivateNetwork: true });
+        if (isModelCall(method, requestBody)) {
+            void (async () => {
+                const body = await responseBody(response);
+                logCall({
+                    ...entry,
+                    response: {
+                        status: response.status,
+                        statusText: response.statusText,
+                        headers: headerRecord(response.headers),
+                        body
+                    },
+                    durationMs: Date.now() - started
+                });
+            })().catch(error => logCall({
+                ...entry,
+                durationMs: Date.now() - started,
+                error: `response log capture failed: ${error instanceof Error ? error.message : String(error)}`
+            }));
+        }
+        return response;
+    } catch (error) {
+        if (isModelCall(method, requestBody)) {
+            logCall({ ...entry, durationMs: Date.now() - started, error: fetchFailureReason(error) });
+        }
+        throw error;
+    }
+};
+
+/** Best-effort logging must never turn a model call into a failure. */
+function logCall(entry: LlmCallLogEntry): void {
+    try {
+        getLog().llmCall(entry);
+    } catch {
+        // 控制流：日志服务未初始化或写入失败时，调用本身继续。
+    }
+}
+
+function newLogId(): string {
+    const webCrypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+    return webCrypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function redactValue(value: unknown): unknown {
+    if (Array.isArray(value)) {
+        return value.map(redactValue);
+    }
+    if (value && typeof value === "object") {
+        const result: Record<string, unknown> = {};
+        for (const [key, child] of Object.entries(value)) {
+            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : redactValue(child);
+        }
+        return result;
+    }
+    return value;
+}
+
+function headerRecord(headers: HeadersInit | undefined): Record<string, string> {
+    if (!headers) {
+        return {};
+    }
+    const result: Record<string, string> = {};
+    if (typeof Headers !== "undefined" && headers instanceof Headers) {
+        for (const [key, value] of headers.entries()) {
+            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : value;
+        }
+    } else if (Array.isArray(headers)) {
+        for (const [key, value] of headers) {
+            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : String(value);
+        }
+    } else {
+        for (const [key, value] of Object.entries(headers)) {
+            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : String(value);
+        }
+    }
+    return result;
+}
+
+function redactUrl(raw: string): string {
+    try {
+        const url = new URL(raw);
+        for (const key of Array.from(new Set(url.searchParams.keys()))) {
+            if (SENSITIVE_KEY.test(key)) {
+                url.searchParams.delete(key);
+                url.searchParams.set(key, REDACTED);
+            }
+        }
+        return url.toString();
+    } catch {
+        return raw;
+    }
+}
+
+function parseBody(body: BodyInit | null | undefined): unknown {
+    if (body == null) {
+        return null;
+    }
+    if (typeof body === "string") {
+        try {
+            return JSON.parse(body);
+        } catch {
+            return body;
+        }
+    }
+    if (ArrayBuffer.isView(body)) {
+        return `[binary body: ${body.byteLength} bytes]`;
+    }
+    if (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) {
+        return Object.fromEntries(body.entries());
+    }
+    if (typeof body === "object") {
+        return body;
+    }
+    return String(body);
+}
+
+function isModelCall(method: string, body: unknown): boolean {
+    const verb = method.toUpperCase();
+    if (verb !== "POST" && verb !== "PUT") {
+        return false;
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return false;
+    }
+    const object = body as Record<string, unknown>;
+    return [ "model", "messages", "input", "contents", "prompt" ].some(key => key in object);
+}
+
+async function responseBody(response: Response): Promise<unknown> {
+    try {
+        const text = await response.clone().text();
+        if (!text) {
+            return null;
+        }
+        if ((response.headers.get("content-type") ?? "").includes("event-stream")) {
+            return redactEventStream(text);
+        }
+        try {
+            return redactValue(JSON.parse(text));
+        } catch {
+            return text;
+        }
+    } catch (error) {
+        return `[response body capture failed: ${error instanceof Error ? error.message : String(error)}]`;
+    }
+}
+
+function redactEventStream(text: string): string {
+    return text.split("\n").map(line => {
+        if (!line.startsWith("data:")) {
+            return line;
+        }
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") {
+            return line;
+        }
+        try {
+            return `data: ${JSON.stringify(redactValue(JSON.parse(payload)))}`;
+        } catch {
+            return line;
+        }
+    }).join("\n");
+}
 
 /**
  * Why a call to {@link llmFetch} failed to get an answer. On the server, undici rejects every

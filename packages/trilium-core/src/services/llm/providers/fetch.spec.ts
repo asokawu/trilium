@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getLog, type LlmCallLogEntry } from "../../log.js";
 import { initRequest } from "../../request.js";
 import { fakeRequestProvider } from "../../../test/request_provider.js";
 import { fetchFailureReason, llmFetch } from "./fetch.js";
@@ -45,6 +46,53 @@ describe("llmFetch", () => {
     it("refuses a Request, whose body it would have to consume to read", async () => {
         await expect(llmFetch(new Request("https://api.example.com/v1/models"))).rejects.toThrow(/does not accept a Request/);
         expect(fetchApi).not.toHaveBeenCalled();
+    });
+});
+
+describe("llmFetch call logging", () => {
+    let entries: LlmCallLogEntry[];
+
+    beforeEach(() => {
+        entries = [];
+        vi.spyOn(getLog(), "llmCall").mockImplementation(entry => entries.push(entry));
+        initRequest(fakeRequestProvider({
+            fetchApi: async () => new Response(
+                'data: {"choices":[{"message":{"content":"ok","apiKey":"secret"}}]}\n\ndata: [DONE]\n\n',
+                { status: 200, headers: { "content-type": "text/event-stream" } }
+            )
+        }));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("logs request and streamed response with credentials redacted", async () => {
+        const response = await llmFetch("https://example.com/v1/chat/completions?api_key=leak", {
+            method: "POST",
+            headers: { Authorization: "Bearer leak", "Content-Type": "application/json" },
+            body: JSON.stringify({ model: "m", messages: [ { role: "user", content: "hi" } ], apiKey: "leak" })
+        });
+
+        expect(await response.text()).toContain("ok");
+        await vi.waitFor(() => expect(entries).toHaveLength(1));
+
+        const entry = entries[0];
+        expect(entry.url).not.toContain("leak");
+        expect(entry.request.headers["Authorization"]).toBe("[REDACTED]");
+        expect((entry.request.body as { apiKey: string }).apiKey).toBe("[REDACTED]");
+        expect(String(entry.response?.body)).toContain("[REDACTED]");
+        expect(entry.response?.status).toBe(200);
+    });
+
+    it("does not log model-list GETs", async () => {
+        initRequest(fakeRequestProvider({
+            fetchApi: async () => new Response('{"data":[]}', { status: 200 })
+        }));
+
+        await llmFetch("https://example.com/v1/models", { method: "GET" });
+
+        expect(entries).toHaveLength(0);
     });
 });
 

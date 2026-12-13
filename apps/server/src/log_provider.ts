@@ -1,4 +1,4 @@
-import { FileBasedLogService, type LogFileInfo, type LogFileTail, type ResponseLocals } from "@triliumnext/core";
+import { FileBasedLogService, type LlmCallLogEntry, type LogFileInfo, type LogFileTail, type ResponseLocals } from "@triliumnext/core";
 import type { Request, Response } from "express";
 import fs from "fs";
 import { EOL } from "os";
@@ -24,6 +24,7 @@ const requestBlacklist = [
     "/stylesheets",
     "/api/recent-notes",
     "/api/backend-log",
+    "/api/llm-call-log",
     // Docker probes this every 30 seconds, and the container runtime captures the echo too.
     "/api/health-check"
 ];
@@ -136,6 +137,41 @@ export default class ServerLogService extends FileBasedLogService {
     }
 
     // ==================== Server-Specific Methods ====================
+
+    llmCall(entry: LlmCallLogEntry): void {
+        const dir = path.join(dataDir.LOG_DIR, "llm-calls");
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const day = new Date().toISOString().slice(0, 10);
+        const file = path.join(dir, `llm-calls-${day}.jsonl`);
+        fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
+    }
+
+    getLlmCallLog(limit: number): string | null {
+        const dir = path.join(dataDir.LOG_DIR, "llm-calls");
+        if (!fs.existsSync(dir)) {
+            return null;
+        }
+        const maxLines = Math.max(1, Math.min(limit || 100, 1000));
+        const files = fs.readdirSync(dir)
+            .filter(file => /^llm-calls-\d{4}-\d{2}-\d{2}\.jsonl$/.test(file))
+            .sort()
+            .reverse();
+        const lines: string[] = [];
+        for (const file of files) {
+            const contents = fs.readFileSync(path.join(dir, file), "utf8");
+            const fileLines = contents.split(/\r?\n/).filter(Boolean).reverse();
+            for (const line of fileLines) {
+                lines.push(line);
+                if (lines.length >= maxLines) {
+                    break;
+                }
+            }
+            if (lines.length >= maxLines) {
+                break;
+            }
+        }
+        return lines.length ? lines.reverse().join("\n") : null;
+    }
 
     request(req: Request, res: Response, timeMs: number, responseLength: number | string = "?"): void {
         for (const bl of requestBlacklist) {

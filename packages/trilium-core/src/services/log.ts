@@ -1,3 +1,23 @@
+/** One LLM provider HTTP call, with credentials already redacted. */
+export interface LlmCallLogEntry {
+    id: string;
+    timestamp: string;
+    method: string;
+    url: string;
+    request: {
+        headers: Record<string, string>;
+        body: unknown;
+    };
+    response?: {
+        status: number;
+        statusText: string;
+        headers: Record<string, string>;
+        body: unknown;
+    };
+    durationMs?: number;
+    error?: string;
+}
+
 export default class LogService {
 
     log(message: string | Error) {
@@ -48,6 +68,16 @@ export default class LogService {
      * @returns The log contents, or null if not available
      */
     getLogContents(): string | null {
+        return null;
+    }
+
+    /** Records one complete provider call. Platforms with a log directory override this. */
+    llmCall(_entry: LlmCallLogEntry): void {
+        // no-op default
+    }
+
+    /** Returns the newest LLM call log lines, or null where no such log exists. */
+    getLlmCallLog(_limit: number): string | null {
         return null;
     }
 

@@ -342,6 +342,7 @@ export function buildSharedApiRoutes({ route, asyncRoute, asyncRouteWithoutTrans
 
     apiRoute(GET, "/api/app-info", appInfoRoute.getAppInfo);
     asyncApiRoute(GET, "/api/backend-log", backendLogRoute.getBackendLog);
+    asyncApiRoute(GET, "/api/llm-call-log", backendLogRoute.getLlmCallLog);
 
     apiRoute(GET, "/api/database/info", databaseInfoRoute.getDatabaseInfo);
 

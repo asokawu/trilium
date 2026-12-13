@@ -11,6 +11,16 @@ function getBackendLog() {
     return contents;
 }
 
+function getLlmCallLog(query: { limit?: string } = {}) {
+    const limit = Number.parseInt(query.limit ?? "100", 10) || 100;
+    const contents = getLog().getLlmCallLog(limit);
+    if (contents === null) {
+        return t("backend_log.log-does-not-exist", { fileName: "LLM call log" });
+    }
+    return contents;
+}
+
 export default {
-    getBackendLog
+    getBackendLog,
+    getLlmCallLog
 };
