@@ -172,6 +172,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "aiEnabled",
     "llmProviders",
     "llmWebSearchProvider",
+    "llmWebPageProxy",
     "llmMaxSteps",
     "llmPermissionMode",
     "aiAssistantModel",

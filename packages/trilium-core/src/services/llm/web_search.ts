@@ -10,6 +10,7 @@ import { parse as parseHtml } from "node-html-parser";
 import { z } from "zod";
 
 import markdownExport from "../export/markdown.js";
+import optionService from "../options.js";
 import request, { validateFetchableUrl } from "../request.js";
 import { decodeUtf8 } from "../utils/binary.js";
 import { trimTrailingSlashes } from "../utils/index.js";
@@ -28,8 +29,6 @@ const MAX_RESULTS = 8;
 const SEARCH_TIMEOUT_MS = 30_000;
 /** The longest query DeepSeek's Search API accepts. */
 const DEEPSEEK_MAX_QUERY_CHARS = 128;
-/** Local SOCKS5 proxy used to read public pages when local DNS/egress is intercepted. */
-const WEB_PAGE_PROXY = "socks5h://127.0.0.1:10808";
 
 /**
  * The `web_search` tool for `setup`. Its result has the `sources` the chat lists under the tool's
@@ -173,6 +172,13 @@ export function createReadWebPageTool() {
     });
 }
 
+/** The configured page-fetch proxy, or undefined when the option is unset. */
+function getWebPageProxy(): string | undefined {
+    const proxy = optionService.getOptionOrNull("llmWebPageProxy");
+    const trimmed = proxy?.trim();
+    return trimmed || undefined;
+}
+
 /**
  * The page at `url` as Markdown, cut off at {@link MAX_PAGE_CHARS}.
  *
@@ -190,7 +196,7 @@ export async function readWebPage(url: string): Promise<string> {
     const response = await request.fetchResource(parsed.toString(), {
         maxBytes: MAX_PAGE_BYTES,
         headers: { "Accept": "text/html, application/xhtml+xml, text/plain;q=0.9" },
-        proxy: WEB_PAGE_PROXY
+        proxy: getWebPageProxy()
     });
     if (!response.ok) {
         throw new Error(`The page answered HTTP ${response.status}.`);

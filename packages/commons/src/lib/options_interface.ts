@@ -414,6 +414,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     llmProviders: string;
     /** Config id of the search provider the chat's web search uses; empty for the model's built-in search. */
     llmWebSearchProvider: string;
+    /** SOCKS5 proxy URL used by `read_web_page`; empty to fetch directly. Local to this instance. */
+    llmWebPageProxy: string;
     /** Tool-loop ceiling for a chat turn, as a string holding an integer. */
     llmMaxSteps: number;
     /** The permission mode picked last in any chat, which a new chat starts in. */

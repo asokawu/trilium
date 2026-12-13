@@ -12,6 +12,7 @@ vi.mock("../request.js", async (importOriginal) => {
     return { ...actual, default: { ...actual.default, fetchResource: fetchResourceMock } };
 });
 
+import optionService from "../options.js";
 import { createReadWebPageTool, createWebSearchTool, readWebPage, searchWeb } from "./web_search.js";
 
 function respond(body: unknown, status = 200) {
@@ -280,6 +281,20 @@ describe("readWebPage", () => {
         // Fetched under the policy for addresses from content, with a ceiling on the body.
         expect(fetchResourceMock).toHaveBeenCalledExactlyOnceWith("https://triliumnotes.org/", expect.objectContaining({ maxBytes: 5 * 1024 * 1024 }));
         expect(page).toBe("# Trilium\n\n## Notes\n\nA [hierarchical](https://triliumnotes.org/docs) note app.");
+    });
+
+    it("uses the configured page proxy, trimmed, when the option is set", async () => {
+        const proxySpy = vi.spyOn(optionService, "getOptionOrNull").mockReturnValue("  socks5h://127.0.0.1:10808  ");
+        try {
+            serve("ok", "text/plain");
+            await readWebPage("https://a.example/proxy");
+            expect(fetchResourceMock).toHaveBeenCalledExactlyOnceWith(
+                "https://a.example/proxy",
+                expect.objectContaining({ proxy: "socks5h://127.0.0.1:10808" })
+            );
+        } finally {
+            proxySpy.mockRestore();
+        }
     });
 
     it("passes plain text through, and cuts a long page off with a note saying so", async () => {
