@@ -315,6 +315,7 @@ export class ScrollRailBar {
     private paging: Paging | null = null;
     private frame: number | null = null;
     private handleFrame: number | null = null;
+    private measureFrame: number | null = null;
     private checkFrame: number | null = null;
     private checkTask: ReturnType<typeof setTimeout> | null = null;
     private resizeObserver: ResizeObserver | null = null;
@@ -401,6 +402,8 @@ export class ScrollRailBar {
         this.resizeObserver?.disconnect();
         this.resizeObserver = null;
         this.cancelCheck();
+        if (this.measureFrame !== null) cancelAnimationFrame(this.measureFrame);
+        this.measureFrame = null;
         if (this.handleFrame !== null) cancelAnimationFrame(this.handleFrame);
         this.scroller.classList.remove(ALIVE_CLASS, HANDLE_CLASS);
         this.listeners.clear();
@@ -422,7 +425,17 @@ export class ScrollRailBar {
         this.isOwned = isOwned;
         this.observeMutations();
         if (isOwned) {
-            this.resizeObserver = new ResizeObserver(() => this.measure(true));
+            // measure() writes layout (toggles the native scrollbar, sets CSS vars). Running it
+            // inside the observer callback makes observed boxes resize again in the same frame,
+            // which Chrome reports as "ResizeObserver loop completed with undelivered
+            // notifications". Defer the report to the next frame to break that loop.
+            this.resizeObserver = new ResizeObserver(() => {
+                if (this.measureFrame !== null) return;
+                this.measureFrame = requestAnimationFrame(() => {
+                    this.measureFrame = null;
+                    if (this.isOwned) this.measure(true);
+                });
+            });
             this.observeBoxes();
             this.measure(false);
         } else {

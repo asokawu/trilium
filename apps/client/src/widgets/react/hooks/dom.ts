@@ -34,14 +34,40 @@ export function useElementSize(ref: RefObject<HTMLElement | null>) {
             return;
         }
 
+        const element = ref.current;
+        let frame: number | undefined;
+
+        // Reading layout and then writing it back to a sibling in the same frame (e.g.
+        // Collapsible sets its outer height from this measured height) re-triggers the
+        // observer and Chrome reports "ResizeObserver loop completed with undelivered
+        // notifications". Defer to the next frame and skip no-op changes to break the loop.
         function onResize() {
-            setSize(ref.current?.getBoundingClientRect());
+            if (frame !== undefined) {
+                return;
+            }
+
+            frame = requestAnimationFrame(() => {
+                frame = undefined;
+                const next = element?.getBoundingClientRect();
+                setSize((prev) => {
+                    if (!next) {
+                        return prev;
+                    }
+                    if (prev && prev.width === next.width && prev.height === next.height
+                        && prev.top === next.top && prev.left === next.left) {
+                        return prev;
+                    }
+                    return next;
+                });
+            });
         }
 
-        const element = ref.current;
         const resizeObserver = new ResizeObserver(onResize);
         resizeObserver.observe(element);
         return () => {
+            if (frame !== undefined) {
+                cancelAnimationFrame(frame);
+            }
             resizeObserver.unobserve(element);
             resizeObserver.disconnect();
         };
