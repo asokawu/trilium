@@ -38,6 +38,13 @@ export interface FetchResourceOpts {
     method?: "GET" | "HEAD";
     headers?: Record<string, string>;
     /**
+     * SOCKS5 proxy URL to fetch through. When set, the runtime resolves the hostname at the proxy
+     * and connects there instead of relying on this machine's DNS; local/private targets are still
+     * refused. Used by `read_web_page`, which must reach public pages even where local DNS is
+     * intercepted and direct egress is blocked.
+     */
+    proxy?: string;
+    /**
      * How many bytes to read of a body of the media type `contentType`, or `undefined` to read it
      * whole. A body read this way comes back cut to that length instead of refused, which is how a
      * caller reads the header of a file, such as a video, that is too large to hold.

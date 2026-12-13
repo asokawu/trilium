@@ -28,6 +28,8 @@ const MAX_RESULTS = 8;
 const SEARCH_TIMEOUT_MS = 30_000;
 /** The longest query DeepSeek's Search API accepts. */
 const DEEPSEEK_MAX_QUERY_CHARS = 128;
+/** Local SOCKS5 proxy used to read public pages when local DNS/egress is intercepted. */
+const WEB_PAGE_PROXY = "socks5h://127.0.0.1:10808";
 
 /**
  * The `web_search` tool for `setup`. Its result has the `sources` the chat lists under the tool's
@@ -187,7 +189,8 @@ export async function readWebPage(url: string): Promise<string> {
     }
     const response = await request.fetchResource(parsed.toString(), {
         maxBytes: MAX_PAGE_BYTES,
-        headers: { "Accept": "text/html, application/xhtml+xml, text/plain;q=0.9" }
+        headers: { "Accept": "text/html, application/xhtml+xml, text/plain;q=0.9" },
+        proxy: WEB_PAGE_PROXY
     });
     if (!response.ok) {
         throw new Error(`The page answered HTTP ${response.status}.`);

@@ -212,7 +212,7 @@ export default class NodeRequestProvider implements RequestProvider {
     async fetchResource(resourceUrl: string, opts: FetchResourceOpts): Promise<FetchedResource> {
         const response = await safeFetch(resourceUrl, {
             method: opts.method, headers: opts.headers
-        });
+        }, { proxy: opts.proxy });
 
         return await readCappedResponse(response, opts.maxBytes, opts.prefixLength);
     }

@@ -1,9 +1,12 @@
 import dns from "node:dns";
 import net from "node:net";
+import type { Socket } from "node:net";
+import tls, { type TLSSocket } from "node:tls";
 
 import { ValidationError } from "@triliumnext/core";
 import { validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
 import ipaddr from "ipaddr.js";
+import { SocksClient } from "socks";
 import type { Agent, RequestInit as UndiciRequestInit, Response as UndiciResponse } from "undici";
 
 const FETCH_TIMEOUT_MS = 5000;
@@ -56,6 +59,12 @@ export interface SafeFetchPolicy {
      * hand to a redirect target.
      */
     maxRedirects?: number;
+    /**
+     * SOCKS5 proxy URL. When set, DNS resolution and the TCP connection happen at the proxy, so a
+     * public hostname can be reached even when this machine's DNS returns fake addresses or direct
+     * egress is blocked. Local and private targets are still refused before connecting.
+     */
+    proxy?: string;
 }
 
 /**
@@ -177,12 +186,79 @@ function createPinnedLookup(validatedAddresses: dns.LookupAddress[]) {
     };
 }
 
+const PROXY_LOCAL_NAME = /(^|\.)(localhost|local|lan|internal|home\.arpa)$/;
+
+/** Whether a proxy target names this machine or a private network, which the proxy must not reach. */
+function isLocalTarget(hostname: string): boolean {
+    const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+    if (net.isIP(host)) {
+        return isBlockedIP(host, ALLOWED_IP_RANGES);
+    }
+    return !host.includes(".") || PROXY_LOCAL_NAME.test(host);
+}
+
+/**
+ * An undici connector that tunnels through a SOCKS5 proxy. SOCKS5h leaves name resolution to the
+ * proxy, so the fake DNS answers injected on this machine never reach the destination connection.
+ * TLS is applied here because undici expects the connector to return the final connected socket.
+ */
+function createSocksConnector(proxyUrl: string) {
+    const proxy = new URL(proxyUrl);
+    if (proxy.protocol !== "socks5:" && proxy.protocol !== "socks5h:") {
+        throw new ValidationError("Only socks5 and socks5h proxies are supported");
+    }
+    if (!proxy.hostname || !proxy.port) {
+        throw new ValidationError("SOCKS proxy URL must include a host and port");
+    }
+    const proxyHost = proxy.hostname;
+    const proxyPort = Number(proxy.port);
+    const sockets = new Set<Socket | TLSSocket>();
+
+    const connector = (
+        options: { hostname: string; protocol: string; port: string; servername?: string },
+        callback: (err: Error | null, socket?: Socket | TLSSocket) => void
+    ) => {
+        const port = Number(options.port) || (options.protocol === "https:" ? 443 : 80);
+        void SocksClient.createConnection({
+            proxy: { host: proxyHost, port: proxyPort, type: 5 },
+            destination: { host: options.hostname, port },
+            command: "connect"
+        }).then(({ socket }) => {
+            socket.setNoDelay(true);
+            sockets.add(socket);
+            socket.once("close", () => sockets.delete(socket));
+            if (options.protocol !== "https:") {
+                callback(null, socket);
+                return;
+            }
+            const secureSocket = tls.connect({
+                socket,
+                host: options.hostname,
+                port,
+                servername: options.servername || options.hostname,
+                ALPNProtocols: [ "http/1.1" ]
+            });
+            sockets.add(secureSocket);
+            secureSocket.once("close", () => sockets.delete(secureSocket));
+            secureSocket.once("secureConnect", () => callback(null, secureSocket));
+            secureSocket.once("error", (err) => callback(err));
+        }, (err) => callback(err instanceof Error ? err : new Error(String(err))));
+    };
+
+    return Object.assign(connector, {
+        close() {
+            for (const socket of sockets) socket.destroy();
+            sockets.clear();
+        }
+    });
+}
+
 /**
  * Wraps a Response so that reading/cancelling the body automatically
  * closes the associated undici dispatcher afterwards. Re-emits undici's response
  * as a standard `Response` so callers stay decoupled from undici's own types.
  */
-function withDispatcherCleanup(response: UndiciResponse, dispatcher: Agent): Response {
+function withDispatcherCleanup(response: UndiciResponse, dispatcher: Agent, onClose?: () => void): Response {
     const init: ResponseInit = {
         status: response.status,
         statusText: response.statusText,
@@ -200,6 +276,7 @@ function withDispatcherCleanup(response: UndiciResponse, dispatcher: Agent): Res
         if (!closed) {
             closed = true;
             void dispatcher.close();
+            onClose?.();
         }
     };
 
@@ -238,7 +315,7 @@ function withDispatcherCleanup(response: UndiciResponse, dispatcher: Agent): Res
  * an address out of note content. See {@link SafeFetchPolicy} for what a caller relaxes and why.
  */
 async function safeFetch(url: string, options: RequestInit = {}, policy: SafeFetchPolicy = {}): Promise<Response> {
-    const { allowPrivateNetwork = false, timeoutMs = FETCH_TIMEOUT_MS, maxRedirects = MAX_REDIRECTS } = policy;
+    const { allowPrivateNetwork = false, timeoutMs = FETCH_TIMEOUT_MS, maxRedirects = MAX_REDIRECTS, proxy } = policy;
     let currentUrl = url;
 
     // Imported here rather than at module scope so undici lands in a lazy chunk:
@@ -254,15 +331,23 @@ async function safeFetch(url: string, options: RequestInit = {}, policy: SafeFet
 
     for (let i = 0; i <= maxRedirects; i++) {
         const parsed = validateUrl(currentUrl);
-        const validatedAddresses = await validateHostResolution(parsed.hostname, allowPrivateNetwork);
+        if (proxy && isLocalTarget(parsed.hostname)) {
+            throw new ValidationError(blockedAddressMessage(false));
+        }
 
         // Use a custom dispatcher that pins DNS to the validated IPs,
         // preventing a second DNS lookup from resolving to a different (private) IP.
-        const dispatcher = new UndiciAgent({
-            connect: {
-                lookup: createPinnedLookup(validatedAddresses) as never
-            }
-        });
+        // With a proxy, the proxy resolves and connects instead, so local DNS is never consulted.
+        const connector = proxy ? createSocksConnector(proxy) : undefined;
+        const dispatcher = connector
+            ? new UndiciAgent({ connect: connector as never })
+            : new UndiciAgent({
+                connect: {
+                    lookup: createPinnedLookup(
+                        await validateHostResolution(parsed.hostname, allowPrivateNetwork)
+                    ) as never
+                }
+            });
 
         // URL and resolved IPs are validated above and pinned via the custom dispatcher.
         // undici's own `fetch` is used rather than the global one: the dispatcher must come from the
@@ -280,6 +365,7 @@ async function safeFetch(url: string, options: RequestInit = {}, policy: SafeFet
         if (response.status >= 300 && response.status < 400) {
             if (maxRedirects === 0) {
                 void dispatcher.close();
+                connector?.close();
                 throw new ValidationError(`Refusing to follow a redirect from ${currentUrl}`);
             }
             const location = response.headers.get("location");
@@ -287,10 +373,11 @@ async function safeFetch(url: string, options: RequestInit = {}, policy: SafeFet
             // Resolve relative redirects against the current URL
             currentUrl = new URL(location, currentUrl).toString();
             void dispatcher.close();
+            connector?.close();
             continue;
         }
 
-        return withDispatcherCleanup(response, dispatcher);
+        return withDispatcherCleanup(response, dispatcher, connector?.close);
     }
 
     throw new Error("Too many redirects");
