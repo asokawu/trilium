@@ -1,4 +1,4 @@
-import { FileBasedLogService, type LlmCallLogEntry, type LogFileInfo, type LogFileTail, type ResponseLocals } from "@triliumnext/core";
+import { FileBasedLogService, isValidLlmChatNoteId, type LlmCallLogEntry, type LlmCallLogTarget, type LogFileInfo, type LogFileTail, type ResponseLocals } from "@triliumnext/core";
 import type { Request, Response } from "express";
 import fs from "fs";
 import { EOL } from "os";
@@ -9,6 +9,7 @@ import config, { LOGGING_DEFAULT_RETENTION_DAYS } from "./services/config.js";
 import dataDir from "./services/data_dir.js";
 
 const LOG_FILE_PATTERN = /^trilium-\d{4}-\d{2}-\d{2}\.log$/;
+const LLM_CALL_LOG_DIR = "llm-calls";
 
 /** The ASCII-art banner `www.ts` prints at startup, followed by the version. */
 export const TRILIUM_LOGO = `\
@@ -138,28 +139,43 @@ export default class ServerLogService extends FileBasedLogService {
 
     // ==================== Server-Specific Methods ====================
 
-    llmCall(entry: LlmCallLogEntry): void {
-        const dir = path.join(dataDir.LOG_DIR, "llm-calls");
-        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-        const day = new Date().toISOString().slice(0, 10);
-        const file = path.join(dir, `llm-calls-${day}.jsonl`);
-        fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
+    llmCall(entry: LlmCallLogEntry, target: LlmCallLogTarget = {}): void {
+        const { chatNoteId } = target;
+        if (!isValidLlmChatNoteId(chatNoteId)) {
+            return;
+        }
+
+        const filePath = this.llmCallFilePath(chatNoteId);
+        fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+        fs.appendFileSync(filePath, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
     }
 
-    getLlmCallLog(limit: number): string | null {
-        const dir = path.join(dataDir.LOG_DIR, "llm-calls");
+    getLlmCallLog(limit: number, chatNoteId?: string): string | null {
+        const maxLines = Math.max(1, Math.min(limit || 100, 1000));
+        if (chatNoteId !== undefined && !isValidLlmChatNoteId(chatNoteId)) {
+            return null;
+        }
+
+        if (chatNoteId) {
+            const filePath = this.llmCallFilePath(chatNoteId);
+            if (!fs.existsSync(filePath)) {
+                return null;
+            }
+            const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/).filter(Boolean);
+            return lines.length ? lines.slice(-maxLines).join("\n") : null;
+        }
+
+        const dir = this.llmCallLogDir();
         if (!fs.existsSync(dir)) {
             return null;
         }
-        const maxLines = Math.max(1, Math.min(limit || 100, 1000));
         const files = fs.readdirSync(dir)
-            .filter(file => /^llm-calls-\d{4}-\d{2}-\d{2}\.jsonl$/.test(file))
-            .sort()
-            .reverse();
+            .filter(file => /^[A-Za-z0-9_-]{1,64}\.jsonl$/.test(file) && !file.startsWith("llm-calls-"))
+            .map(file => ({ file, mtimeMs: fs.statSync(path.join(dir, file)).mtimeMs }))
+            .sort((a, b) => b.mtimeMs - a.mtimeMs);
         const lines: string[] = [];
-        for (const file of files) {
-            const contents = fs.readFileSync(path.join(dir, file), "utf8");
-            const fileLines = contents.split(/\r?\n/).filter(Boolean).reverse();
+        for (const { file } of files) {
+            const fileLines = fs.readFileSync(path.join(dir, file), "utf8").split(/\r?\n/).filter(Boolean).reverse();
             for (const line of fileLines) {
                 lines.push(line);
                 if (lines.length >= maxLines) {
@@ -171,6 +187,14 @@ export default class ServerLogService extends FileBasedLogService {
             }
         }
         return lines.length ? lines.reverse().join("\n") : null;
+    }
+
+    private llmCallLogDir(): string {
+        return path.join(dataDir.LOG_DIR, LLM_CALL_LOG_DIR);
+    }
+
+    private llmCallFilePath(chatNoteId: string): string {
+        return path.join(this.llmCallLogDir(), `${chatNoteId}.jsonl`);
     }
 
     request(req: Request, res: Response, timeMs: number, responseLength: number | string = "?"): void {

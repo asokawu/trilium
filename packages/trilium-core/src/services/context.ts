@@ -54,6 +54,16 @@ export function set(key: string, value: unknown): void {
     getContext().set(key, value);
 }
 
+/** Reads a context value where a platform has initialized one, without requiring a context. */
+export function getIfContext<T = any>(key: string): T | undefined {
+    return ctx?.get<T>(key);
+}
+
+/** Sets a context value where a platform has initialized one, for cross-platform helpers. */
+export function setIfContext(key: string, value: unknown): void {
+    ctx?.set(key, value);
+}
+
 export function reset(): void {
     getContext().reset();
 }

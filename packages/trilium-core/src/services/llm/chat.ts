@@ -9,6 +9,7 @@
 
 import { LLM_PERMISSION_MODES, type LlmMessage, type LlmStreamChunk } from "@triliumnext/commons";
 
+import { setIfContext } from "../context.js";
 import { getLog } from "../log.js";
 import { safeExtractMessageAndStackFromError } from "../utils/index.js";
 import { generateChatTitle } from "./chat_title.js";
@@ -39,6 +40,10 @@ export async function* runChat(
     requestConfig: LlmProviderConfig = {},
     abortSignal?: AbortSignal
 ): AsyncGenerator<LlmStreamChunk> {
+    // Provider calls made for this turn run through one shared transport. The request's chat note
+    // travels with them so each model call lands in the log file of its own conversation.
+    setIfContext("llmChatNoteId", requestConfig.chatNoteId);
+
     const allowedTools = Array.isArray(requestConfig.allowedTools)
         ? requestConfig.allowedTools.filter((name): name is string => typeof name === "string")
         : [];

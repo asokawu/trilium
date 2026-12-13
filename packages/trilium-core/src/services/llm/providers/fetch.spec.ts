@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getLog, type LlmCallLogEntry } from "../../log.js";
+const contextState = vi.hoisted(() => ({ chatNoteId: undefined as string | undefined }));
+vi.mock("../../context.js", () => ({ getIfContext: () => contextState.chatNoteId }));
+
+import { getLog, type LlmCallLogEntry, type LlmCallLogTarget } from "../../log.js";
 import { initRequest } from "../../request.js";
 import { fakeRequestProvider } from "../../../test/request_provider.js";
 import { fetchFailureReason, llmFetch } from "./fetch.js";
@@ -51,38 +54,74 @@ describe("llmFetch", () => {
 
 describe("llmFetch call logging", () => {
     let entries: LlmCallLogEntry[];
+    let targets: (LlmCallLogTarget | undefined)[];
 
     beforeEach(() => {
         entries = [];
-        vi.spyOn(getLog(), "llmCall").mockImplementation(entry => entries.push(entry));
+        targets = [];
+        contextState.chatNoteId = "chat-log-1";
+        vi.spyOn(getLog(), "llmCall").mockImplementation((entry, target) => {
+            entries.push(entry);
+            targets.push(target);
+        });
         initRequest(fakeRequestProvider({
             fetchApi: async () => new Response(
-                'data: {"choices":[{"message":{"content":"ok","apiKey":"secret"}}]}\n\ndata: [DONE]\n\n',
+                'data: {"choices":[{"delta":{"content":"ok","apiKey":"secret"}}]}\n\ndata: [DONE]\n\n',
                 { status: 200, headers: { "content-type": "text/event-stream" } }
             )
         }));
     });
 
     afterEach(() => {
+        contextState.chatNoteId = undefined;
         vi.restoreAllMocks();
     });
 
-    it("logs request and streamed response with credentials redacted", async () => {
+    it("logs only model, parameters, input text and output text, routed to the active chat", async () => {
         const response = await llmFetch("https://example.com/v1/chat/completions?api_key=leak", {
             method: "POST",
             headers: { Authorization: "Bearer leak", "Content-Type": "application/json" },
-            body: JSON.stringify({ model: "m", messages: [ { role: "user", content: "hi" } ], apiKey: "leak" })
+            body: JSON.stringify({
+                model: "m",
+                messages: [ { role: "user", content: "hi" } ],
+                system: "be brief",
+                temperature: 0.2,
+                apiKey: "leak"
+            })
         });
 
         expect(await response.text()).toContain("ok");
         await vi.waitFor(() => expect(entries).toHaveLength(1));
 
         const entry = entries[0];
-        expect(entry.url).not.toContain("leak");
-        expect(entry.request.headers["Authorization"]).toBe("[REDACTED]");
-        expect((entry.request.body as { apiKey: string }).apiKey).toBe("[REDACTED]");
-        expect(String(entry.response?.body)).toContain("[REDACTED]");
-        expect(entry.response?.status).toBe(200);
+        expect(Object.keys(entry).sort()).toEqual([ "input", "model", "output", "parameters" ]);
+        expect(entry.model).toBe("m");
+        expect(entry.input).toContain("system: be brief");
+        expect(entry.input).toContain("user: hi");
+        expect(entry.output).toBe("ok");
+        expect(entry.parameters).toEqual({ temperature: 0.2 });
+        expect(JSON.stringify(entry)).not.toContain("leak");
+        expect(JSON.stringify(entry)).not.toContain("Authorization");
+        expect(targets[0]?.chatNoteId).toBe("chat-log-1");
+    });
+
+    it("reads a buffered response's assistant text and leaves ungrouped calls without a chat id", async () => {
+        contextState.chatNoteId = undefined;
+        initRequest(fakeRequestProvider({
+            fetchApi: async () => new Response(JSON.stringify({
+                choices: [ { message: { content: "buffered answer" } } ]
+            }), { status: 200, headers: { "content-type": "application/json" } })
+        }));
+
+        await llmFetch("https://example.com/v1/chat/completions", {
+            method: "POST",
+            body: JSON.stringify({ model: "m", prompt: "question" })
+        });
+
+        await vi.waitFor(() => expect(entries).toHaveLength(1));
+        expect(entries[0].input).toBe("prompt: question");
+        expect(entries[0].output).toBe("buffered answer");
+        expect(targets[0]?.chatNoteId).toBeUndefined();
     });
 
     it("does not log model-list GETs", async () => {

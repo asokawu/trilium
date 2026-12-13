@@ -47,12 +47,15 @@ describe("Backend log API (core)", () => {
         expect(res.body.length).toBeGreaterThan(0);
     });
 
-    it("returns LLM call log lines as text", async () => {
-        vi.spyOn(getLog(), "getLlmCallLog").mockReturnValue('{"id":"1"}\n{"id":"2"}');
+    it("returns one conversation's LLM call log lines as text", async () => {
+        const getLlmCallLog = vi.spyOn(getLog(), "getLlmCallLog").mockReturnValue(
+            '{"model":"m","parameters":{},"input":"hi","output":"hello"}'
+        );
 
-        const res = await api.get<string>("/api/llm-call-log?limit=5");
+        const res = await api.get<string>("/api/llm-call-log", { query: { limit: 5, chatNoteId: "chat1" } });
         expect(res.status).toBe(200);
-        expect(res.body).toBe('{"id":"1"}\n{"id":"2"}');
+        expect(res.body).toBe('{"model":"m","parameters":{},"input":"hi","output":"hello"}');
+        expect(getLlmCallLog).toHaveBeenCalledWith(5, "chat1");
     });
 
     it("returns a fallback message when no LLM call log is available", async () => {

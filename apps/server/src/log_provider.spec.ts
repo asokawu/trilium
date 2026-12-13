@@ -330,3 +330,58 @@ describe("ServerLogService log files", () => {
         }
     });
 });
+
+describe("ServerLogService LLM call logs", () => {
+    const specIds = [ "spec-llm-a", "spec-llm-b", "spec-llm-read", "llm-calls-2000-01-01" ];
+    const logDir = path.join(dataDir.LOG_DIR, "llm-calls");
+    const entry = (output: string) => ({ model: "m", parameters: { temperature: 0.2 }, input: "hi", output });
+    const readLines = (chatNoteId: string) => fs.readFileSync(path.join(logDir, `${chatNoteId}.jsonl`), "utf8")
+        .split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
+
+    afterEach(() => {
+        for (const id of specIds) {
+            fs.rmSync(path.join(logDir, `${id}.jsonl`), { force: true });
+        }
+        vi.restoreAllMocks();
+    });
+
+    it("writes only the four entry fields, one file per conversation", () => {
+        const log = new ServerLogService();
+
+        log.llmCall(entry("one"), { chatNoteId: "spec-llm-a" });
+        log.llmCall(entry("two"), { chatNoteId: "spec-llm-a" });
+        log.llmCall(entry("three"), { chatNoteId: "spec-llm-b" });
+
+        expect(readLines("spec-llm-a")).toEqual([ entry("one"), entry("two") ]);
+        expect(readLines("spec-llm-b")).toEqual([ entry("three") ]);
+        expect(fs.readFileSync(path.join(logDir, "spec-llm-a.jsonl"), "utf8")).not.toContain("chatNoteId");
+    });
+
+    it("ignores ungrouped or unsafe calls and reads one conversation when named", () => {
+        const log = new ServerLogService();
+        const before = fs.existsSync(logDir) ? fs.readdirSync(logDir) : [];
+
+        log.llmCall(entry("ignored"));
+        log.llmCall(entry("ignored"), { chatNoteId: "../escape" });
+
+        const after = fs.existsSync(logDir) ? fs.readdirSync(logDir) : [];
+        expect(after).toEqual(before);
+        expect(log.getLlmCallLog(10, "../escape")).toBeNull();
+
+        fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
+        fs.appendFileSync(path.join(logDir, "spec-llm-read.jsonl"), `${JSON.stringify(entry("1"))}\n${JSON.stringify(entry("2"))}\n${JSON.stringify(entry("3"))}\n`);
+
+        expect(log.getLlmCallLog(2, "spec-llm-read")).toBe(
+            [ JSON.stringify(entry("2")), JSON.stringify(entry("3")) ].join("\n")
+        );
+    });
+
+    it("does not mix the old daily log files into the conversation list", () => {
+        const log = new ServerLogService();
+        fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
+        fs.writeFileSync(path.join(logDir, "llm-calls-2000-01-01.jsonl"), `${JSON.stringify(entry("old"))}\n`);
+        fs.writeFileSync(path.join(logDir, "spec-llm-read.jsonl"), `${JSON.stringify(entry("new"))}\n`);
+
+        expect(log.getLlmCallLog(10)).toBe(JSON.stringify(entry("new")));
+    });
+});

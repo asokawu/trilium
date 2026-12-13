@@ -1,21 +1,24 @@
-/** One LLM provider HTTP call, with credentials already redacted. */
+/** One model call, reduced to what a reader needs: no transport details or credentials. */
 export interface LlmCallLogEntry {
-    id: string;
-    timestamp: string;
-    method: string;
-    url: string;
-    request: {
-        headers: Record<string, string>;
-        body: unknown;
-    };
-    response?: {
-        status: number;
-        statusText: string;
-        headers: Record<string, string>;
-        body: unknown;
-    };
-    durationMs?: number;
-    error?: string;
+    /** Model that produced the output. */
+    model: string;
+    /** Request settings other than the model and the input text. */
+    parameters: Record<string, unknown>;
+    /** System, user and prior assistant text sent to the model, as one readable string. */
+    input: string;
+    /** Assistant text the model returned, as one readable string. */
+    output: string;
+}
+
+/** Routing metadata for a call log entry; it never goes into the entry itself. */
+export interface LlmCallLogTarget {
+    /** The chat note whose independent log file receives the entry. */
+    chatNoteId?: string;
+}
+
+/** Note IDs are short URL-safe identifiers; the same rule keeps log file names inside their directory. */
+export function isValidLlmChatNoteId(value: unknown): value is string {
+    return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 }
 
 export default class LogService {
@@ -71,13 +74,13 @@ export default class LogService {
         return null;
     }
 
-    /** Records one complete provider call. Platforms with a log directory override this. */
-    llmCall(_entry: LlmCallLogEntry): void {
+    /** Records one model call. Platforms with a log directory override this. */
+    llmCall(_entry: LlmCallLogEntry, _target?: LlmCallLogTarget): void {
         // no-op default
     }
 
-    /** Returns the newest LLM call log lines, or null where no such log exists. */
-    getLlmCallLog(_limit: number): string | null {
+    /** Returns the newest LLM call log lines, optionally for one conversation only. */
+    getLlmCallLog(_limit: number, _chatNoteId?: string): string | null {
         return null;
     }
 

@@ -15,11 +15,13 @@
  * `safe_fetch`, which is where the address is actually vetted.
  */
 
-import { getLog, type LlmCallLogEntry } from "../../log.js";
+import { getIfContext } from "../../context.js";
+import { getLog, isValidLlmChatNoteId, type LlmCallLogEntry, type LlmCallLogTarget } from "../../log.js";
 import { getRequestProvider } from "../../request.js";
 
-const REDACTED = "[REDACTED]";
 const SENSITIVE_KEY = /^(?:authorization|proxy-authorization|api[-_]?key|x-api-key|x-goog-api-key|token|access[-_]?token|refresh[-_]?token|secret|password|cookie|set-cookie|session)$/i;
+const INPUT_BODY_KEYS = new Set([ "messages", "input", "contents", "prompt", "system", "systemInstruction" ]);
+const BINARY_PART_TYPES = new Set([ "image", "image_url", "input_image", "file", "input_file", "document", "binary" ]);
 
 /**
  * A `fetch` for a provider endpoint, in the shape the AI SDKs take as their `fetch` option.
@@ -32,60 +34,132 @@ export const llmFetch: typeof globalThis.fetch = async (input, init) => {
     const url = urlOf(input);
     const method = init?.method ?? "GET";
     const requestBody = parseBody(init?.body);
-    const started = Date.now();
-    const entry: LlmCallLogEntry = {
-        id: newLogId(),
-        timestamp: new Date().toISOString(),
-        method: method.toUpperCase(),
-        url: redactUrl(url),
-        request: {
-            headers: headerRecord(init?.headers),
-            body: redactValue(requestBody)
-        }
-    };
+    const target: LlmCallLogTarget = { chatNoteId: activeChatNoteId() };
+    const response = await getRequestProvider().fetchApi(url, init ?? {}, { allowPrivateNetwork: true });
 
-    try {
-        const response = await getRequestProvider().fetchApi(url, init ?? {}, { allowPrivateNetwork: true });
-        if (isModelCall(method, requestBody)) {
-            void (async () => {
-                const body = await responseBody(response);
-                logCall({
-                    ...entry,
-                    response: {
-                        status: response.status,
-                        statusText: response.statusText,
-                        headers: headerRecord(response.headers),
-                        body
-                    },
-                    durationMs: Date.now() - started
-                });
-            })().catch(error => logCall({
-                ...entry,
-                durationMs: Date.now() - started,
-                error: `response log capture failed: ${error instanceof Error ? error.message : String(error)}`
-            }));
-        }
-        return response;
-    } catch (error) {
-        if (isModelCall(method, requestBody)) {
-            logCall({ ...entry, durationMs: Date.now() - started, error: fetchFailureReason(error) });
-        }
-        throw error;
+    if (isModelCall(method, requestBody) && response.ok) {
+        void (async () => {
+            const responseText = await response.clone().text();
+            const entry = buildLogEntry(requestBody, responseText, (response.headers.get("content-type") ?? "").includes("event-stream"));
+            if (entry) {
+                logCall(entry, target);
+            }
+        })().catch(() => {
+            // 控制流：日志正文抽取失败不能让已经成功的模型调用变成失败。
+        });
     }
+
+    return response;
 };
 
 /** Best-effort logging must never turn a model call into a failure. */
-function logCall(entry: LlmCallLogEntry): void {
+function logCall(entry: LlmCallLogEntry, target: LlmCallLogTarget): void {
     try {
-        getLog().llmCall(entry);
+        getLog().llmCall(entry, target);
     } catch {
         // 控制流：日志服务未初始化或写入失败时，调用本身继续。
     }
 }
 
-function newLogId(): string {
-    const webCrypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-    return webCrypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+function activeChatNoteId(): string | undefined {
+    const noteId: unknown = getIfContext("llmChatNoteId");
+    return isValidLlmChatNoteId(noteId) ? noteId : undefined;
+}
+
+/** Turns a provider's wire body into the four fields a conversation log keeps. */
+function buildLogEntry(requestBody: unknown, responseText: string, eventStream: boolean): LlmCallLogEntry | null {
+    if (!requestBody || typeof requestBody !== "object" || Array.isArray(requestBody)) {
+        return null;
+    }
+
+    const body = requestBody as Record<string, unknown>;
+    const parameters: Record<string, unknown> = {};
+    for (const [ key, value ] of Object.entries(body)) {
+        if (key !== "model" && !INPUT_BODY_KEYS.has(key) && !SENSITIVE_KEY.test(key)) {
+            parameters[key] = redactValue(value);
+        }
+    }
+
+    return {
+        model: typeof body.model === "string" ? body.model : "unknown",
+        parameters,
+        input: extractInputText(body),
+        output: eventStream ? extractStreamOutputText(responseText) : extractOutputText(responseText)
+    };
+}
+
+/** Renders every role/system block as text, leaving tool definitions in `parameters`. */
+function extractInputText(body: Record<string, unknown>): string {
+    const lines: string[] = [];
+    const system = body.system ?? body.systemInstruction;
+    if (system !== undefined) {
+        const text = textOf(system);
+        if (text) {
+            lines.push(`system: ${text}`);
+        }
+    }
+
+    for (const key of [ "messages", "input", "contents", "prompt" ] as const) {
+        const value = body[key];
+        if (value === undefined) {
+            continue;
+        }
+        const label = key === "messages" ? "message" : key;
+        for (const item of Array.isArray(value) ? value : [ value ]) {
+            const text = messageTextOf(item);
+            if (text) {
+                lines.push(`${label}: ${text}`);
+            }
+        }
+    }
+
+    return lines.join("\n");
+}
+
+function messageTextOf(value: unknown): string {
+    const text = textOf(value);
+    if (!text || !value || typeof value !== "object" || Array.isArray(value)) {
+        return text;
+    }
+    const record = value as Record<string, unknown>;
+    const role = typeof record.role === "string"
+        ? record.role
+        : typeof record.type === "string" && record.type !== "text" ? record.type : undefined;
+    return role ? `${role}: ${text}` : text;
+}
+
+function textOf(value: unknown): string {
+    if (value == null) {
+        return "";
+    }
+    if (typeof value === "string") {
+        return value;
+    }
+    if (Array.isArray(value)) {
+        return value.map(textOf).filter(Boolean).join("\n");
+    }
+    if (typeof value !== "object") {
+        return String(value);
+    }
+
+    const record = value as Record<string, unknown>;
+    const type = typeof record.type === "string" ? record.type.toLowerCase() : "";
+    if (BINARY_PART_TYPES.has(type) || typeof record.data === "string") {
+        return `[${type || "attachment"}]`;
+    }
+    if (typeof record.text === "string") {
+        return record.text;
+    }
+    if (record.content !== undefined) {
+        return textOf(record.content);
+    }
+    if (record.parts !== undefined) {
+        return textOf(record.parts);
+    }
+    if (record.input !== undefined) {
+        return textOf(record.input);
+    }
+    return JSON.stringify(redactValue(record));
 }
 
 function redactValue(value: unknown): unknown {
@@ -94,48 +168,12 @@ function redactValue(value: unknown): unknown {
     }
     if (value && typeof value === "object") {
         const result: Record<string, unknown> = {};
-        for (const [key, child] of Object.entries(value)) {
-            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : redactValue(child);
+        for (const [ key, child ] of Object.entries(value)) {
+            result[key] = SENSITIVE_KEY.test(key) ? "[REDACTED]" : redactValue(child);
         }
         return result;
     }
     return value;
-}
-
-function headerRecord(headers: HeadersInit | undefined): Record<string, string> {
-    if (!headers) {
-        return {};
-    }
-    const result: Record<string, string> = {};
-    if (typeof Headers !== "undefined" && headers instanceof Headers) {
-        for (const [key, value] of headers.entries()) {
-            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : value;
-        }
-    } else if (Array.isArray(headers)) {
-        for (const [key, value] of headers) {
-            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : String(value);
-        }
-    } else {
-        for (const [key, value] of Object.entries(headers)) {
-            result[key] = SENSITIVE_KEY.test(key) ? REDACTED : String(value);
-        }
-    }
-    return result;
-}
-
-function redactUrl(raw: string): string {
-    try {
-        const url = new URL(raw);
-        for (const key of Array.from(new Set(url.searchParams.keys()))) {
-            if (SENSITIVE_KEY.test(key)) {
-                url.searchParams.delete(key);
-                url.searchParams.set(key, REDACTED);
-            }
-        }
-        return url.toString();
-    } catch {
-        return raw;
-    }
 }
 
 function parseBody(body: BodyInit | null | undefined): unknown {
@@ -173,40 +211,116 @@ function isModelCall(method: string, body: unknown): boolean {
     return [ "model", "messages", "input", "contents", "prompt" ].some(key => key in object);
 }
 
-async function responseBody(response: Response): Promise<unknown> {
+/** Text of a buffered response, in the shape `choices`, `content`, `output` or `parts` uses. */
+function extractOutputText(text: string): string {
+    if (!text.trim()) {
+        return "";
+    }
     try {
-        const text = await response.clone().text();
-        if (!text) {
-            return null;
-        }
-        if ((response.headers.get("content-type") ?? "").includes("event-stream")) {
-            return redactEventStream(text);
-        }
-        try {
-            return redactValue(JSON.parse(text));
-        } catch {
-            return text;
-        }
-    } catch (error) {
-        return `[response body capture failed: ${error instanceof Error ? error.message : String(error)}]`;
+        const chunks: string[] = [];
+        collectOutput(JSON.parse(text), chunks);
+        return chunks.join("\n").trim();
+    } catch {
+        return text.trim();
     }
 }
 
-function redactEventStream(text: string): string {
-    return text.split("\n").map(line => {
+function collectOutput(value: unknown, chunks: string[]): void {
+    if (!value || typeof value !== "object") {
+        return;
+    }
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            collectOutput(item, chunks);
+        }
+        return;
+    }
+
+    const record = value as Record<string, unknown>;
+    if (Array.isArray(record.choices)) {
+        collectOutput(record.choices, chunks);
+    } else if (Array.isArray(record.candidates)) {
+        collectOutput(record.candidates, chunks);
+    } else if (Array.isArray(record.output)) {
+        collectOutput(record.output, chunks);
+    } else if (Array.isArray(record.content)) {
+        collectOutput(record.content, chunks);
+    } else if (Array.isArray(record.parts)) {
+        collectOutput(record.parts, chunks);
+    } else if (typeof record.output_text === "string") {
+        chunks.push(record.output_text);
+    } else if (typeof record.completion === "string") {
+        chunks.push(record.completion);
+    } else if (record.message !== undefined) {
+        collectOutput(record.message, chunks);
+    } else if (record.delta !== undefined) {
+        collectOutput(record.delta, chunks);
+    } else if (typeof record.content === "string") {
+        chunks.push(record.content);
+    } else if (typeof record.text === "string") {
+        chunks.push(record.text);
+    }
+}
+
+/** Server-sent chunks carry deltas; snapshots marked `done` would duplicate them. */
+function extractStreamOutputText(text: string): string {
+    const chunks: string[] = [];
+    for (const line of text.split(/\r?\n/)) {
         if (!line.startsWith("data:")) {
-            return line;
+            continue;
         }
         const payload = line.slice(5).trim();
         if (!payload || payload === "[DONE]") {
-            return line;
+            continue;
         }
         try {
-            return `data: ${JSON.stringify(redactValue(JSON.parse(payload)))}`;
+            collectStreamOutput(JSON.parse(payload), chunks);
         } catch {
-            return line;
+            chunks.push(payload);
         }
-    }).join("\n");
+    }
+    return chunks.join("").trim();
+}
+
+function collectStreamOutput(value: unknown, chunks: string[]): void {
+    if (!value || typeof value !== "object") {
+        return;
+    }
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            collectStreamOutput(item, chunks);
+        }
+        return;
+    }
+
+    const record = value as Record<string, unknown>;
+    const type = typeof record.type === "string" ? record.type : "";
+    if (/reasoning|signature|annotation/.test(type) || type.endsWith(".done") || type.endsWith(".completed")) {
+        return;
+    }
+    if (typeof record.delta === "string") {
+        chunks.push(record.delta);
+        return;
+    }
+    if (typeof record.text === "string") {
+        chunks.push(record.text);
+        return;
+    }
+    if (Array.isArray(record.choices)) {
+        collectStreamOutput(record.choices, chunks);
+    } else if (Array.isArray(record.candidates)) {
+        collectStreamOutput(record.candidates, chunks);
+    } else if (record.delta !== undefined) {
+        collectStreamOutput(record.delta, chunks);
+    } else if (Array.isArray(record.content)) {
+        collectStreamOutput(record.content, chunks);
+    } else if (Array.isArray(record.parts)) {
+        collectStreamOutput(record.parts, chunks);
+    } else if (record.message !== undefined) {
+        collectStreamOutput(record.message, chunks);
+    } else if (typeof record.content === "string") {
+        chunks.push(record.content);
+    }
 }
 
 /**
@@ -248,7 +362,7 @@ function describeCause(cause: unknown): string | undefined {
  *
  * A `Request` is refused rather than unpacked: its body is a stream that reading here would
  * consume, so honouring one means rebuilding the whole request rather than reading a field off it.
- * Nothing calls it that way — the SDKs pass a URL and an init, and so do we — and a silent
+ * Nothing calls it that way — the SDKs pass a URL and an init, and so we do — and a silent
  * half-translation would be worse than the throw if anything ever did.
  */
 function urlOf(input: RequestInfo | URL): string {

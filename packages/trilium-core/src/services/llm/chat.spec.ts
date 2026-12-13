@@ -33,6 +33,9 @@ const state = vi.hoisted(() => ({
     streamOptions: undefined as StreamOptions | undefined
 }));
 
+const contextState = vi.hoisted(() => ({ setIfContext: vi.fn() }));
+vi.mock("../context.js", () => ({ setIfContext: contextState.setIfContext }));
+
 vi.mock("./index.js", () => {
     const makeProvider = (resolvedFrom: string) => ({
         name: "fake",
@@ -112,6 +115,12 @@ async function collect(messages: LlmMessage[], config: object = {}, signal?: Abo
 const HELLO: LlmMessage[] = [{ role: "user", content: "hi" }];
 
 describe("runChat", () => {
+    it("publishes the chat note id so provider calls log into their own conversation", async () => {
+        await collect(HELLO, { chatNoteId: "chat-42" });
+
+        expect(contextState.setIfContext).toHaveBeenCalledWith("llmChatNoteId", "chat-42");
+    });
+
     it("routes web search through the stored search provider the request names, and only that", async () => {
         const smuggled = { provider: "brave", apiKey: "stolen", baseURL: "http://169.254.169.254" };
 
@@ -154,6 +163,7 @@ describe("runChat", () => {
         });
         generateChatTitle.mockClear();
         errorMock.mockClear();
+        contextState.setIfContext.mockClear();
     });
 
     it("hands the provider the attachment kinds of the stored model, never the request's", async () => {
