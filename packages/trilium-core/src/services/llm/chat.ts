@@ -17,6 +17,7 @@ import { getConfiguredMaxSteps, getProvider, getProviderByType, getSearchProvide
 import { formatStreamError, streamToChunks } from "./stream.js";
 import { closeToolApprovals, openToolApprovals, type ToolApprovals } from "./tool_approval.js";
 import { resolveToolRegistries, toolKind } from "./tools/index.js";
+import { resolveMaxOutputTokens } from "./types.js";
 
 /**
  * Stream one assistant turn, yielding the chunks as the provider produces them.
@@ -95,6 +96,7 @@ export async function* runChat(
         // list doesn't know. Fall back to the provider's curated list, then the id.
         const selectedModel = getSelectedModel(config.providerId, modelId);
         config.attachmentKinds = selectedModel?.attachmentKinds;
+        config.maxTokens = resolveMaxOutputTokens(config.maxTokens, selectedModel, modelId);
         const pricing = selectedModel?.pricing ?? provider.getModelPricing(modelId);
         const modelDisplayName = selectedModel?.name
             ?? provider.getAvailableModels().find(m => m.id === modelId)?.name
@@ -112,6 +114,7 @@ export async function* runChat(
                 provider: provider.name,
                 pricing,
                 maxSteps: config.maxSteps,
+                maxOutputTokens: config.maxTokens,
                 describeTurn: describeTurn && (steps => describeTurn(steps, modelId, storedName))
             });
 

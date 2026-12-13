@@ -6,7 +6,7 @@
  * Source: LiteLLM's community-maintained `model_prices_and_context_window.json`
  * (MIT). We keep only the bare, unprefixed ids that Trilium's own `/models`
  * endpoints return for the three metered providers we support, projected down to
- * `{ input, output, ctx }` (USD per **million** tokens; LiteLLM stores per-token).
+ * `{ input, output, ctx, maxOutputTokens }` (USD per **million** tokens; LiteLLM stores per-token).
  *
  * Not run at build time — the build imports the committed JSON directly and stays
  * hermetic. This runs on demand (or from the weekly `update-model-prices.yml`
@@ -70,6 +70,7 @@ interface LiteLlmEntry {
     output_cost_per_token?: number;
     max_input_tokens?: number;
     max_tokens?: number;
+    max_output_tokens?: number;
 }
 
 async function main() {
@@ -107,6 +108,10 @@ async function main() {
         const ctx = entry.max_input_tokens ?? entry.max_tokens;
         if (typeof ctx === "number" && ctx > 0) {
             price.ctx = ctx;
+        }
+        const outputLimit = entry.max_output_tokens;
+        if (typeof outputLimit === "number" && outputLimit > 0) {
+            price.maxOutputTokens = outputLimit;
         }
         (table[provider] ??= {})[key] = price;
     }

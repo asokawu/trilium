@@ -200,6 +200,14 @@ describe("mergeModelLists", () => {
         expect(mergeModelLists(curated, [{ id: "m", contextWindow: 32000 }])[0].contextWindow).toBe(32000);
     });
 
+    it("denormalizes output ceilings, including known gateway-only models", () => {
+        const curated: ModelInfo[] = [{ id: "m", name: "M", maxOutputTokens: 4096 }];
+        const merged = mergeModelLists(curated, [{ id: "m" }, { id: "hy3" }]);
+
+        expect(merged[0].maxOutputTokens).toBe(4096);
+        expect(merged[1].maxOutputTokens).toBe(16_384);
+    });
+
     it("takes a listed price where the base list has none, and keeps the base list's otherwise", () => {
         const merged = mergeModelLists(
             [{ id: "m", name: "M", pricing: { input: 1, output: 1 } }],

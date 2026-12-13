@@ -10,6 +10,46 @@ import type { streamText } from "ai";
 import type { ToolApprovals } from "./tool_approval.js";
 import type { WebSearchSetup } from "./web_search.js";
 
+/** Output-token ceiling used when neither the request nor the model metadata names one. */
+export const DEFAULT_MAX_TOKENS = 8096;
+
+/**
+ * Gateway-specific output ceilings for models whose `/models` listing exposes no
+ * limit. The id is unique enough here to serve as the key; entries are also
+ * denormalized into saved model selections when a provider is re-listed.
+ */
+export const KNOWN_MODEL_OUTPUT_TOKENS: Record<string, number> = {
+    hy3: 16_384
+};
+
+export function getKnownModelOutputTokens(modelId: string | undefined): number | undefined {
+    return modelId ? KNOWN_MODEL_OUTPUT_TOKENS[modelId] : undefined;
+}
+
+function positiveInteger(value: unknown): number | undefined {
+    const parsed = typeof value === "number"
+        ? value
+        : typeof value === "string"
+            ? Number(value)
+            : Number.NaN;
+    return Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : undefined;
+}
+
+/**
+ * Resolve one step's output ceiling: an explicit request wins, then the model's
+ * saved metadata, then a known gateway limit, then the hard default.
+ */
+export function resolveMaxOutputTokens(
+    requested: unknown,
+    model?: { maxOutputTokens?: number },
+    modelId?: string
+): number {
+    return positiveInteger(requested)
+        ?? positiveInteger(model?.maxOutputTokens)
+        ?? positiveInteger(getKnownModelOutputTokens(modelId))
+        ?? DEFAULT_MAX_TOKENS;
+}
+
 /** Default tool-loop ceiling when the stored option is absent or invalid. */
 export const DEFAULT_MAX_STEPS = 50;
 /** Lower bound accepted for the stored tool-loop ceiling. */
@@ -100,6 +140,8 @@ export interface ModelInfo {
     isDefault?: boolean;
     /** Maximum context window size in tokens */
     contextWindow?: number;
+    /** Maximum output tokens requested from this model in one step. */
+    maxOutputTokens?: number;
     /** Whether this is a legacy/older model */
     isLegacy?: boolean;
     /** Whether this model is pre-selected by default when adding a provider (e.g. excludes legacy and, for Gemini, preview models) */

@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
     chunks: [] as unknown[],
     availableModels: [{ id: "m1", name: "Model One", isDefault: true }] as { id: string; name: string; isDefault?: boolean }[],
     /** What `getSelectedModel()` finds in the stored provider configuration. */
-    selectedModel: undefined as { id: string; name: string; attachmentKinds?: string[] } | undefined,
+    selectedModel: undefined as { id: string; name: string; attachmentKinds?: string[]; maxOutputTokens?: number } | undefined,
     chatThrows: undefined as unknown,
     /** When true the fake provider is chunk-native, and records the signal it was handed. */
     chunkNative: false,
@@ -139,6 +139,23 @@ describe("runChat", () => {
         state.configuredMaxSteps = 77;
         await collect(HELLO);
         expect((state.chatConfig as LlmProviderConfig).maxSteps).toBe(77);
+    });
+
+    it("resolves the output ceiling from stored model metadata, known models, then the default", async () => {
+        state.selectedModel = { id: "m1", name: "Model One", maxOutputTokens: 32768 };
+        await collect(HELLO, { model: "m1" });
+        expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(32768);
+
+        state.selectedModel = { id: "hy3", name: "hy3" };
+        await collect(HELLO, { model: "hy3" });
+        expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(16_384);
+
+        state.selectedModel = undefined;
+        await collect(HELLO, { model: "unknown" });
+        expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(8096);
+
+        await collect(HELLO, { model: "m1", maxTokens: 1234 });
+        expect((state.chatConfig as LlmProviderConfig).maxTokens).toBe(1234);
     });
 
     afterEach(() => {

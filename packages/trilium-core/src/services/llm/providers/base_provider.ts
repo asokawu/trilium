@@ -14,11 +14,9 @@ import { buildNoteHint } from "../note_hint.js";
 import { buildSystemPrompt as composeSystemPrompt } from "../system_prompt.js";
 import { TOOL_CALL_DECLINED_REASON } from "../tool_approval.js";
 import { allToolRegistries } from "../tools/index.js";
-import { normalizeMaxSteps, type LlmProvider, type LlmProviderConfig, type ModelInfo, type ModelPricing, type StreamResult } from "../types.js";
+import { DEFAULT_MAX_TOKENS, getKnownModelOutputTokens, normalizeMaxSteps, type LlmProvider, type LlmProviderConfig, type ModelInfo, type ModelPricing, type StreamResult } from "../types.js";
 import { createReadWebPageTool, createWebSearchTool } from "../web_search.js";
 import MODEL_PRICES_JSON from "./model_prices.json" with { type: "json" };
-
-const DEFAULT_MAX_TOKENS = 8096;
 
 /** Room for the title and nothing else: six words, so a model that answers straight away never needs more. */
 const TITLE_MAX_TOKENS = 30;
@@ -56,6 +54,8 @@ export interface RemoteModel {
     name?: string;
     /** Context window in tokens, when the API provides one (e.g. Google's `inputTokenLimit`). */
     contextWindow?: number;
+    /** Output-token ceiling, when the API provides one. */
+    maxOutputTokens?: number;
     /** Price, when the API provides one (OpenRouter's `pricing`). The vendor APIs don't. */
     pricing?: ModelPricing;
 }
@@ -74,6 +74,8 @@ export interface ModelPrice {
     output: number;
     /** Context window in tokens, when known. */
     ctx?: number;
+    /** Output-token ceiling, when known. */
+    maxOutputTokens?: number;
 }
 
 /** One provider's pricing, keyed by model id. */
@@ -180,6 +182,9 @@ export function mergeModelLists(curated: ModelInfo[], remote: RemoteModel[]): Mo
                 // `display_name`); the base name is only an offline fallback.
                 name: remoteModel?.name ?? m.name,
                 contextWindow: m.contextWindow ?? remoteModel?.contextWindow,
+                maxOutputTokens: m.maxOutputTokens
+                    ?? remoteModel?.maxOutputTokens
+                    ?? getKnownModelOutputTokens(m.id),
                 pricing: m.pricing ?? remoteModel?.pricing
             };
         });
@@ -192,6 +197,7 @@ export function mergeModelLists(curated: ModelInfo[], remote: RemoteModel[]): Mo
             id: m.id,
             name: m.name ?? m.id,
             contextWindow: m.contextWindow,
+            maxOutputTokens: m.maxOutputTokens ?? getKnownModelOutputTokens(m.id),
             ...(m.pricing && { pricing: m.pricing })
         }));
 
@@ -519,6 +525,7 @@ export abstract class BaseProvider implements LlmProvider {
                 name: this.modelName(id),
                 pricing: { input: price.input, output: price.output },
                 contextWindow: price.ctx,
+                maxOutputTokens: price.maxOutputTokens ?? getKnownModelOutputTokens(id),
                 ...(id === this.defaultModel ? { isDefault: true } : {})
             }))
             .sort((a, b) => a.id.localeCompare(b.id));

@@ -2,7 +2,7 @@ import { type AnthropicProvider as AnthropicSDKProvider,createAnthropic } from "
 import type { LlmMessage } from "@triliumnext/commons";
 import { type ModelMessage, streamText, type SystemModelMessage, type ToolSet } from "ai";
 
-import type { LlmProviderConfig, ModelInfo, StreamResult } from "../types.js";
+import { DEFAULT_MAX_TOKENS, type LlmProviderConfig, type ModelInfo, type StreamResult } from "../types.js";
 import { BaseProvider, buildModelMessage, type RemoteModel, TELEMETRY_OFF } from "./base_provider.js";
 import { llmFetch } from "./fetch.js";
 
@@ -138,7 +138,7 @@ export class AnthropicProvider extends BaseProvider {
 
         const model = config.model || this.defaultModel;
         const thinkingBudget = config.thinkingBudget || 10000;
-        const maxTokens = Math.max(config.maxTokens || 8096, thinkingBudget + 4000);
+        const maxTokens = Math.max(config.maxTokens || DEFAULT_MAX_TOKENS, thinkingBudget + 4000);
 
         // Adaptive-capable models let Claude decide depth (and stream visible
         // reasoning via `display: "summarized"`); older models take a manual budget.

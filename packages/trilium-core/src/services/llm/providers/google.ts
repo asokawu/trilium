@@ -3,7 +3,7 @@ import type { LlmMessage } from "@triliumnext/commons";
 import { getLog } from "../../../services/log.js";
 import { streamText, type ToolSet } from "ai";
 
-import type { LlmProviderConfig, StreamResult } from "../types.js";
+import { DEFAULT_MAX_TOKENS, type LlmProviderConfig, type StreamResult } from "../types.js";
 import { BaseProvider, type RemoteModel, TELEMETRY_OFF } from "./base_provider.js";
 import { llmFetch } from "./fetch.js";
 
@@ -103,7 +103,7 @@ export class GoogleProvider extends BaseProvider {
             model: this.createModel(modelId),
             system: this.buildSystemMessage(systemPrompt),
             messages: coreMessages,
-            maxOutputTokens: config.maxTokens || 8096,
+            maxOutputTokens: config.maxTokens || DEFAULT_MAX_TOKENS,
             // Reject any system message smuggled into `messages` (prompt injection guard).
             allowSystemInMessages: false,
             telemetry: TELEMETRY_OFF,

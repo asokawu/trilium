@@ -167,6 +167,28 @@ describe("the chat limits", () => {
     });
 });
 
+describe("the web page proxy", () => {
+    const proxyInput = () => host.querySelector<HTMLInputElement>("input[id^='web-page-proxy-']");
+
+    it("shows the stored value and saves a trimmed replacement", async () => {
+        mocks.stored.llmWebPageProxy = " socks5h://127.0.0.1:10808 ";
+        open();
+
+        expect(proxyInput()?.value).toBe(" socks5h://127.0.0.1:10808 ");
+
+        await act(async () => {
+            const input = proxyInput();
+            if (input) {
+                input.value = " socks5h://127.0.0.1:10809 ";
+                input.focus();
+                input.blur();
+            }
+        });
+
+        expect(mocks.saved).toContainEqual([ "llmWebPageProxy", "socks5h://127.0.0.1:10809" ]);
+    });
+});
+
 describe("the MCP card in standalone", () => {
     it("offers the endpoint where Trilium listens on one", () => {
         open();

@@ -55,6 +55,8 @@ export interface StreamOptions {
     describeTurn?: (steps: TurnSteps) => Promise<TurnReport>;
     /** The turn's configured step ceiling, for the early-stop fallback. */
     maxSteps?: number;
+    /** One step's output ceiling, for the length-truncation notice. */
+    maxOutputTokens?: number;
 }
 
 /** Longest response body forwarded to the client; error bodies are normally tiny JSON payloads. */
@@ -229,6 +231,8 @@ export async function* streamToChunks(result: StreamResult, options: StreamOptio
 
         if (!errorEmitted && lastFinishReason === "tool-calls") {
             yield { type: "text", content: buildEarlyStopMessage({ maxSteps: options.maxSteps, stepCount, toolCalls, toolResults }) };
+        } else if (!errorEmitted && lastFinishReason === "length") {
+            yield { type: "text", content: buildOutputLimitWarning(options.maxOutputTokens) };
         }
 
         // Get usage information after the stream completes. Use `totalUsage`, which
@@ -311,6 +315,20 @@ export function buildEarlyStopMessage({ maxSteps: configuredMaxSteps, stepCount,
         "Reply with “continue” to ask the model to summarize what it has already gathered and finish the remaining work. If the task genuinely needs more tool rounds, raise this limit under Options → AI / LLM → Tool steps per reply (allowed range: 1–200).",
         "",
         "This is a Trilium fallback message, not the model's own final answer."
+    ].join("\n");
+}
+
+/** A final answer written by Trilium when the model hit its output-token ceiling. */
+export function buildOutputLimitWarning(maxOutputTokens?: number): string {
+    const limit = maxOutputTokens && maxOutputTokens > 0
+        ? ` The configured output limit was ${maxOutputTokens} tokens.`
+        : "";
+    return [
+        "> [!WARNING]",
+        "> **This reply was truncated.**",
+        `> The model stopped because it reached its output token limit, not because it finished naturally.${limit}`,
+        ">",
+        "> Reply “continue” to keep going, or pick a model with a higher output limit."
     ].join("\n");
 }
 

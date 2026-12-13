@@ -60,6 +60,7 @@ export default function LlmSettings() {
                     <ProviderSettings kind="llm" allProviders={allProviders} setAllProviders={setAllProviders} />
                     <ProviderSettings kind="search" allProviders={allProviders} setAllProviders={setAllProviders} />
                     <ChatLimitsSettings />
+                    <WebAccessSettings />
                     <McpSettings />
                 </>
             )}
@@ -151,6 +152,29 @@ function ChatLimitsSettings() {
                     step={1}
                     currentValue={String(maxSteps)}
                     onBlur={(value) => void setMaxSteps(String(Number.parseInt(value, 10) || 50))}
+                />
+            </OptionCardSection>
+        </Card>
+    );
+}
+
+/** Where the assistant's page reader goes when the network needs a local proxy. */
+function WebAccessSettings() {
+    const [ proxy, setProxy ] = useTriliumOption("llmWebPageProxy");
+
+    return (
+        <Card heading={t("llm.web_access_title")}>
+            <OptionCardSection
+                name="web-page-proxy"
+                label={t("llm.web_page_proxy")}
+                description={t("llm.web_page_proxy_description")}
+                stacked
+            >
+                <FormTextBox
+                    type="text"
+                    currentValue={proxy ?? ""}
+                    onBlur={(value) => void setProxy(value.trim())}
+                    placeholder="socks5h://127.0.0.1:10808"
                 />
             </OptionCardSection>
         </Card>

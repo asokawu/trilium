@@ -185,6 +185,8 @@ export interface LlmModelInfo {
     recommended?: boolean;
     /** Maximum context window size in tokens */
     contextWindow?: number;
+    /** Maximum output tokens Trilium asks this model to generate in one step. */
+    maxOutputTokens?: number;
     /** Whether usage is covered by a subscription plan rather than metered per token */
     isSubscription?: boolean;
     /**

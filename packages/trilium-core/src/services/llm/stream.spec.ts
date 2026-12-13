@@ -110,6 +110,25 @@ describe("streamToChunks", () => {
         expect(chunks.filter(c => c.type === "text").map(c => (c as { content: string }).content)).toEqual([ "Done." ]);
     });
 
+    it("adds a truncation notice when the model stops at its output ceiling", async () => {
+        const chunks = await collect(fakeResult(
+            [
+                { type: "text-delta", text: "Partial" },
+                { type: "finish-step", finishReason: "length" },
+                { type: "finish", finishReason: "length" }
+            ],
+            Promise.resolve({ inputTokens: 10, outputTokens: 16_384 })
+        ), { maxOutputTokens: 16_384 });
+
+        const texts = chunks.filter((c): c is Extract<LlmStreamChunk, { type: "text" }> => c.type === "text");
+        expect(texts.map(c => c.content)).toEqual([
+            "Partial",
+            expect.stringContaining("truncated")
+        ]);
+        expect(texts[1].content).toContain("16384 tokens");
+        expect(chunks.at(-1)).toEqual({ type: "done" });
+    });
+
     it("does not mask a real stream error with the generic 'No output generated' error", async () => {
         // A genuine error part arrives, then `totalUsage` rejects because no steps ran.
         const chunks = await collect(fakeResult(
