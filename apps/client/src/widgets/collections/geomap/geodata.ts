@@ -37,6 +37,7 @@ export type GeoDataStrokeDash = "solid" | "dashed" | "dotted";
 export interface GeoDataDisplay {
     showIcon: boolean;
     iconClass: string;
+    iconColor: string | null;
     showName: boolean;
     nameSize: number;
     nameColor: string | null;
@@ -106,6 +107,7 @@ function parseDisplay(raw: unknown): GeoDataDisplay {
     return {
         showIcon: bool(value.showIcon, false),
         iconClass: typeof value.iconClass === "string" ? value.iconClass.trim() : "",
+        iconColor: color(value.iconColor),
         showName: bool(value.showName, false),
         nameSize: number(value.nameSize, 12),
         nameColor: color(value.nameColor),
@@ -135,6 +137,7 @@ export function displayFromNote(note: FNote, config: Pick<GeoDataFilterConfig, "
     return {
         showIcon: bool(raw("ShowIcon", base.showIcon), base.showIcon),
         iconClass: label("IconClass") === undefined ? base.iconClass : (label("IconClass") ?? "").trim(),
+        iconColor: color(raw("IconColor", base.iconColor)) ?? (label("IconColor") === "" ? null : base.iconColor),
         showName: bool(raw("ShowName", base.showName), base.showName),
         nameSize: number(raw("NameSize", base.nameSize), base.nameSize),
         nameColor: color(raw("NameColor", base.nameColor)) ?? (label("NameColor") === "" ? null : base.nameColor),

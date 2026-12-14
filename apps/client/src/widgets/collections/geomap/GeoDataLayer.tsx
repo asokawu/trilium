@@ -253,7 +253,10 @@ export default function GeoDataLayer({ note, config, currentTime, globalTimeRang
         `${GEODATA_FILL_PREFIX}${note.noteId}`
     ], [ note.noteId ]);
     const [ symbolLayerId, hitLayerId, lineLayerId, boundaryLayerId, fillLayerId ] = layerIds;
-    const iconColor = features.length ? featureColor(features[0], dataConfig, DEFAULT_MARKER_COLOR) : DEFAULT_MARKER_COLOR;
+    // A collection shares one icon, so an explicit display colour wins over the first feature's
+    // colour; without one the historical feature-based colour is preserved.
+    const iconColor = display?.iconColor
+        ?? (features.length ? featureColor(features[0], dataConfig, DEFAULT_MARKER_COLOR) : DEFAULT_MARKER_COLOR);
     const iconClass = display?.iconClass ?? "";
     const iconImageId = display?.showIcon && iconClass ? markerImageId(iconColor, iconClass) : "";
 

@@ -7,7 +7,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../../../test/easy-froca";
-import { defaultDisplay, displayFromNote, GEODATA_BOUNDARY_PREFIX, GEODATA_BOUNDARY_SOURCE_PREFIX, GEODATA_HIT_PREFIX, GEODATA_LINE_PREFIX, GEODATA_SOURCE_PREFIX, type GeoDataFilterConfig } from "./geodata";
+import { defaultDisplay, displayFromNote, GEODATA_BOUNDARY_PREFIX, GEODATA_BOUNDARY_SOURCE_PREFIX, GEODATA_HIT_PREFIX, GEODATA_LINE_PREFIX, GEODATA_SOURCE_PREFIX, GEODATA_SYMBOL_PREFIX, type GeoDataFilterConfig } from "./geodata";
 import GeoDataLayer from "./GeoDataLayer";
 import { MapStyleLoaded, ParentMap } from "./map";
 import { parseTime } from "./time";
@@ -40,6 +40,32 @@ const POLYGONS = JSON.stringify({
             geometry: { type: "Polygon", coordinates: [ [ [ 1, 0 ], [ 2, 0 ], [ 2, 1 ], [ 1, 1 ], [ 1, 0 ] ] ] }
         }
     ]
+});
+
+const ICON_JSON = JSON.stringify({
+    type: "FeatureCollection",
+    display: {
+        showIcon: true, iconClass: "bx bx-star", iconColor: "#123456",
+        showFill: false, showStroke: false, showName: false
+    },
+    features: [ {
+        type: "Feature",
+        properties: { id: "place-icon", color: "#abcdef" },
+        geometry: { type: "Point", coordinates: [ 0, 0 ] }
+    } ]
+});
+
+const ICON_JSON_WITHOUT_COLOR = JSON.stringify({
+    type: "FeatureCollection",
+    display: {
+        showIcon: true, iconClass: "bx bx-star",
+        showFill: false, showStroke: false, showName: false
+    },
+    features: [ {
+        type: "Feature",
+        properties: { id: "place-icon", color: "#abcdef" },
+        geometry: { type: "Point", coordinates: [ 0, 0 ] }
+    } ]
 });
 
 vi.mock("maplibre-gl", () => ({ GeolocateControl: class {}, Popup: class {}, setWorkerUrl: vi.fn() }));
@@ -325,5 +351,55 @@ describe("GeoDataLayer", () => {
             strokeColor: "#0000ff",
             strokeDash: "dotted"
         });
+    });
+
+    it("uses display.iconColor for the collection icon", () => {
+        blobState.content = ICON_JSON;
+        const map = fakeMap();
+        const note = buildNote({
+            id: "geodata-icon-1", title: "GeoData collection", "#geoDisplayIconClass": "bx bx-star"
+        });
+        renderLayer(map, note, null, vi.fn());
+
+        expect(map.layers.get(`${GEODATA_SYMBOL_PREFIX}geodata-icon-1`)?.layout)
+            .toMatchObject({ "icon-image": "marker|#123456|bx bx-star" });
+    });
+
+    it("lets the note's IconColor label override display.iconColor", () => {
+        blobState.content = ICON_JSON;
+        const map = fakeMap();
+        const note = buildNote({
+            id: "geodata-icon-2", title: "GeoData collection",
+            "#geoDisplayIconClass": "bx bx-star", "#geoDisplayIconColor": "#ff00ff"
+        });
+        renderLayer(map, note, null, vi.fn());
+
+        expect(map.layers.get(`${GEODATA_SYMBOL_PREFIX}geodata-icon-2`)?.layout)
+            .toMatchObject({ "icon-image": "marker|#ff00ff|bx bx-star" });
+    });
+
+    it("falls back to the first feature colour when no icon colour is configured", () => {
+        blobState.content = ICON_JSON_WITHOUT_COLOR;
+        const map = fakeMap();
+        const note = buildNote({
+            id: "geodata-icon-3", title: "GeoData collection", "#geoDisplayIconClass": "bx bx-star"
+        });
+        renderLayer(map, note, null, vi.fn());
+
+        expect(map.layers.get(`${GEODATA_SYMBOL_PREFIX}geodata-icon-3`)?.layout)
+            .toMatchObject({ "icon-image": "marker|#abcdef|bx bx-star" });
+    });
+
+    it("treats an empty IconColor label as falling back to the feature colour", () => {
+        blobState.content = ICON_JSON_WITHOUT_COLOR;
+        const map = fakeMap();
+        const note = buildNote({
+            id: "geodata-icon-4", title: "GeoData collection",
+            "#geoDisplayIconClass": "bx bx-star", "#geoDisplayIconColor": ""
+        });
+        renderLayer(map, note, null, vi.fn());
+
+        expect(map.layers.get(`${GEODATA_SYMBOL_PREFIX}geodata-icon-4`)?.layout)
+            .toMatchObject({ "icon-image": "marker|#abcdef|bx bx-star" });
     });
 });
