@@ -187,7 +187,7 @@ describe("Tooltips", () => {
     }
 
     it("shows the note's preview once the pointer has rested on its marker", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -221,7 +221,7 @@ describe("Tooltips", () => {
      * the template in note_tooltip.ts), which is what made this the odd one out.
      */
     it("tints the preview with the note's colour", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2", "#color": "#ff0000" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2", "#color": "#ff0000" });
         const map = fakeMap();
         await mount(map);
 
@@ -232,7 +232,7 @@ describe("Tooltips", () => {
     });
 
     it("draws an uncoloured note's preview plain", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -248,8 +248,8 @@ describe("Tooltips", () => {
      * the second, which is why the move is what is watched.
      */
     it("swaps the preview when the pointer moves straight from one marker to another", async () => {
-        const first = buildNote({ title: "Here", "#geolocation": "1,2" });
-        const second = buildNote({ title: "There", "#geolocation": "3,4" });
+        const first = buildNote({ title: "Here", "#geoLocation": "1,2" });
+        const second = buildNote({ title: "There", "#geoLocation": "3,4" });
         const map = fakeMap();
         await mount(map);
 
@@ -270,7 +270,7 @@ describe("Tooltips", () => {
     });
 
     it("stays up while the pointer is on it, and closes once the pointer leaves it", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -297,7 +297,7 @@ describe("Tooltips", () => {
      */
 
     it("stands above the pin, centred on it, where there is room", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -311,7 +311,7 @@ describe("Tooltips", () => {
     });
 
     it("slides sideways at the map's edge instead of swinging beside the pin", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         // A pin forty pixels from the left edge, where MapLibre's own placement would go beside it.
         const map = fakeMap({ point: { x: 40, y: 300 } });
         await mount(map);
@@ -327,7 +327,7 @@ describe("Tooltips", () => {
     });
 
     it("opens below a pin standing too near the top, past its title", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap({ point: { x: 400, y: 60 } });
         await mount(map);
 
@@ -341,8 +341,8 @@ describe("Tooltips", () => {
     });
 
     it("slides out from under the detail pane while one is up", async () => {
-        const selected = buildNote({ title: "Open in the pane", "#geolocation": "5,6" });
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const selected = buildNote({ title: "Open in the pane", "#geoLocation": "5,6" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         // A pin standing in the map's trailing 400 pixels, which the pane covers while it is up
         // (see PANE_REACH); a preview left there would be shown to nobody.
         const map = fakeMap({ width: 1200, point: { x: 1000, y: 300 } });
@@ -363,8 +363,8 @@ describe("Tooltips", () => {
      * a preview already up is taken down as the pane grows, rather than left standing over it.
      */
     it("shows nothing at all while the detail pane covers the map", async () => {
-        const selected = buildNote({ title: "Open in the pane", "#geolocation": "5,6" });
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const selected = buildNote({ title: "Open in the pane", "#geoLocation": "5,6" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap({ width: 1200, point: { x: 1000, y: 300 } });
         await mount(map, selected.noteId);
 
@@ -385,7 +385,7 @@ describe("Tooltips", () => {
     });
 
     it("centres on the pin where the map is too narrow to slide within", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap({ width: 400, point: { x: 200, y: 300 } });
         await mount(map);
 
@@ -402,7 +402,7 @@ describe("Tooltips", () => {
      * exactly where the pane then opened, and one still on its way landed on top of it.
      */
     it("dismisses the preview, up or still on its way, when the map is clicked", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -423,8 +423,8 @@ describe("Tooltips", () => {
     });
 
     it("never previews the marker the detail pane already stands for", async () => {
-        const selected = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
-        const other = buildNote({ title: "Elsewhere", "#geolocation": "3,4" });
+        const selected = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
+        const other = buildNote({ title: "Elsewhere", "#geoLocation": "3,4" });
         const map = fakeMap();
         await mount(map, selected.noteId);
 
@@ -445,7 +445,7 @@ describe("Tooltips", () => {
      * pane by the code that created it. The selection changing is a dismissal in itself.
      */
     it("takes the preview down when its marker is selected without a click", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -458,7 +458,7 @@ describe("Tooltips", () => {
     });
 
     it("closes the preview when the pointer leaves the marker without reaching it", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -473,7 +473,7 @@ describe("Tooltips", () => {
 
     /** Reading a note is asynchronous, so a marker skimmed past is usually left before it lands. */
     it("drops a preview whose marker was left before it finished rendering", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 
@@ -495,7 +495,7 @@ describe("Tooltips", () => {
     });
 
     it("takes its listeners and any open preview with it when it goes away", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount(map);
 

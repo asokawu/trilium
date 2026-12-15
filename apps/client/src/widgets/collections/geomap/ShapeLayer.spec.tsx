@@ -467,7 +467,7 @@ describe("ShapeNames", () => {
      */
     it("says nothing while a marker standing on the shape is what the pointer is on", () => {
         buildNote({ id: NOTE_ID, title: "The lot", "#geoShape": "polygon:45.79,24.13 45.81,24.16 45.89,24.08" });
-        buildNote({ id: "markerNoteId1", title: "The well", "#geolocation": "45.8,24.14" });
+        buildNote({ id: "markerNoteId1", title: "The well", "#geoLocation": "45.8,24.14" });
         const map = hoverMap();
         renderNames(map);
         map.setUnderPointer({ markerNoteId: "markerNoteId1", shapeNoteId: NOTE_ID });

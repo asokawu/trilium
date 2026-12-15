@@ -12,7 +12,7 @@ const SIBIU: [number, number] = [ 24.9668, 45.9432 ];
 describe("reading a point out of the search bar", () => {
     it("reads a bare pair, however it is separated", () => {
         // What both Google Maps and OpenStreetMap hand over when asked for a place's coordinates,
-        // and what `#geolocation` holds.
+        // and what `#geoLocation` holds.
         expect(parseCoordinates("45.9432, 24.9668")).toEqual(SIBIU);
         expect(parseCoordinates("45.9432,24.9668")).toEqual(SIBIU);
         expect(parseCoordinates("45.9432 24.9668")).toEqual(SIBIU);

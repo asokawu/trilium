@@ -238,7 +238,7 @@ describe("Markers", () => {
         // built. `style.load` has therefore already fired, and fires only once per style. The map
         // here answers `isStyleLoaded()` false as a real one does while its tiles are still
         // arriving, so the context is the only thing left to go on (#11209).
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         const parent = new Component();
 
@@ -252,7 +252,7 @@ describe("Markers", () => {
     });
 
     it("waits for the style before putting the layer up", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         const parent = new Component();
 
@@ -271,7 +271,7 @@ describe("Markers", () => {
     });
 
     it("redraws rather than rebuilds when a note changes", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         const parent = new Component();
 
@@ -307,7 +307,7 @@ describe("Markers", () => {
     it("repaints rather than rebuilds when the map switches between a light and a dark style", async () => {
         // The same array both times, as the view hands it over: the notes shown are keyed on the
         // note itself, and switching the style is nothing to do with them.
-        const notes = [ buildNote({ title: "Somewhere", "#geolocation": "1,2" }) ];
+        const notes = [ buildNote({ title: "Somewhere", "#geoLocation": "1,2" }) ];
         const map = fakeMap();
         const parent = new Component();
 
@@ -337,7 +337,7 @@ describe("Markers", () => {
     });
 
     it("gives a layer added after a style switch the look it is being shown with", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         const parent = new Component();
 
@@ -357,16 +357,16 @@ describe("Markers", () => {
     });
 
     it("keeps an ordinary note's own icon, and honours its geoDisplay overrides", async () => {
-        const plain = buildNote({ title: "Plain", "#geolocation": "1,2" });
+        const plain = buildNote({ title: "Plain", "#geoLocation": "1,2" });
         const styled = buildNote({
             title: "Styled",
-            "#geolocation": "1.001,2.001",
+            "#geoLocation": "1.001,2.001",
             "#geoDisplayIconClass": "bx bx-star",
             "#geoDisplayNameColor": "#ff0000"
         });
         const hidden = buildNote({
             title: "Hidden",
-            "#geolocation": "1.002,2.002",
+            "#geoLocation": "1.002,2.002",
             "#geoDisplayShowIcon": "false"
         });
         const map = fakeMap();
@@ -396,8 +396,8 @@ describe("Markers", () => {
      */
     it("draws a bubble for each group of notes and keeps the pins off them", async () => {
         const notes = [
-            buildNote({ title: "One", "#geolocation": "1,2" }),
-            buildNote({ title: "Two", "#geolocation": "1.001,2.001" })
+            buildNote({ title: "One", "#geoLocation": "1,2" }),
+            buildNote({ title: "Two", "#geoLocation": "1.001,2.001" })
         ];
         const map = fakeMap();
         const parent = new Component();
@@ -428,8 +428,8 @@ describe("Markers", () => {
      */
     it("leaves the bubbles alone while the map is armed to place something", async () => {
         const notes = [
-            buildNote({ title: "One", "#geolocation": "1,2" }),
-            buildNote({ title: "Two", "#geolocation": "1.001,2.001" })
+            buildNote({ title: "One", "#geoLocation": "1,2" }),
+            buildNote({ title: "Two", "#geoLocation": "1.001,2.001" })
         ];
         const map = fakeMap();
         const parent = new Component();
@@ -455,8 +455,8 @@ describe("Markers", () => {
 
     it("leaves every note its own pin when the map is not set to gather them", async () => {
         const notes = [
-            buildNote({ title: "One", "#geolocation": "1,2" }),
-            buildNote({ title: "Two", "#geolocation": "1.001,2.001" })
+            buildNote({ title: "One", "#geoLocation": "1,2" }),
+            buildNote({ title: "Two", "#geoLocation": "1.001,2.001" })
         ];
         const map = fakeMap();
         const parent = new Component();
@@ -484,7 +484,7 @@ describe("Markers", () => {
      * that silently does nothing.
      */
     it("rebuilds the source when the map is switched to gathering its notes", async () => {
-        const notes = [ buildNote({ title: "One", "#geolocation": "1,2" }) ];
+        const notes = [ buildNote({ title: "One", "#geoLocation": "1,2" }) ];
         const map = fakeMap();
         const parent = new Component();
 
@@ -509,7 +509,7 @@ describe("Markers", () => {
     });
 
     it("takes the layer down when the component goes away", async () => {
-        const note = buildNote({ title: "Somewhere else", "#geolocation": "3,4" });
+        const note = buildNote({ title: "Somewhere else", "#geoLocation": "3,4" });
         const map = fakeMap();
         const parent = new Component();
 
@@ -538,7 +538,7 @@ describe("Markers", () => {
      * listeners on a map nobody could see any more.
      */
     it("survives the map being removed before it is unmounted", async () => {
-        const note = buildNote({ title: "Nowhere", "#geolocation": "5,6" });
+        const note = buildNote({ title: "Nowhere", "#geoLocation": "5,6" });
         const map = fakeMap();
         const parent = new Component();
 
@@ -574,7 +574,7 @@ describe("Markers", () => {
         afterEach(() => openInPopup.mockRestore());
 
         it("opens the note behind the marker that was clicked", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             await mount([ note ], map, new Component());
 
@@ -587,7 +587,7 @@ describe("Markers", () => {
         });
 
         it("leaves the click alone where something else on the map has taken it over", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             await mount([ note ], map, new Component(), { opensNotes: false });
 
@@ -598,7 +598,7 @@ describe("Markers", () => {
         });
 
         it("leaves the click alone while the map is armed to place something", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             await mount([ note ], map, new Component(), { placing: true });
 
@@ -615,7 +615,7 @@ describe("Markers", () => {
          * offering to open a note while waiting to be told where to put one.
          */
         it("puts the cursor back when it is disarmed with the pointer on a marker", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             const parent = new Component();
             await mount([ note ], map, parent);
@@ -636,7 +636,7 @@ describe("Markers", () => {
      */
     describe("highlighting the selected marker", () => {
         it("points the highlight at the marker, and away again when nothing is selected", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             const parent = new Component();
 
@@ -683,7 +683,7 @@ describe("Markers", () => {
          * has to come up already highlighted, not wait for a selection change that may never come.
          */
         it("gives a layer added with a marker already selected the highlight built in", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
 
             await mount([ note ], map, new Component(), { selectedNoteId: note.noteId });
@@ -698,7 +698,7 @@ describe("Markers", () => {
         });
 
         it("keeps saying the selected marker's title while the rest are hidden", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             const parent = new Component();
 
@@ -765,8 +765,8 @@ describe("framing a map around its notes", () => {
         });
     }
 
-    const PARIS = buildNote({ title: "Paris", "#geolocation": "48.8566,2.3522" });
-    const BERLIN = buildNote({ title: "Berlin", "#geolocation": "52.52,13.405" });
+    const PARIS = buildNote({ title: "Paris", "#geoLocation": "48.8566,2.3522" });
+    const BERLIN = buildNote({ title: "Berlin", "#geoLocation": "52.52,13.405" });
     const UNPLACED = buildNote({ title: "Somewhere in particular" });
 
     it("frames the notes that have a place, and leaves out the ones that have none", async () => {

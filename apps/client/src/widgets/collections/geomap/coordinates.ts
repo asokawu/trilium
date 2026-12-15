@@ -3,7 +3,7 @@
  * them so the camera can be pointed at all of them at once.
  *
  * The forms understood are the ones a reader arrives with: a bare pair, as both Google Maps and
- * OpenStreetMap hand over when asked for a place's coordinates and as `#geolocation` holds them;
+ * OpenStreetMap hand over when asked for a place's coordinates and as `#geoLocation` holds them;
  * the `geo:` URI the map itself offers a place under (see the location actions in DetailPane and
  * ContextMenus); and the URLs of those two sites, which are what a reader copies when they have
  * not gone looking for the coordinates at all.

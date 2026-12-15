@@ -149,7 +149,7 @@ describe("GhostPin", () => {
 
     it("wears the moved note's own colour and icon", async () => {
         const { renderIconImage } = await import("../../../services/icon_glyphs");
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2", "#color": "red", "#iconClass": "bx bx-star" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2", "#color": "red", "#iconClass": "bx bx-star" });
         const map = fakeMap();
 
         await mount(map, note);

@@ -57,7 +57,7 @@ interface MapToolbarProps {
     canLocate?: boolean;
 }
 
-/** A position as the Geolocation API reports one and `#geolocation` stores it. */
+/** A position as the Geolocation API reports one and `#geoLocation` stores it. */
 interface LngLat {
     lat: number;
     lng: number;

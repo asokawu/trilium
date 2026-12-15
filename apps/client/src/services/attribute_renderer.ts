@@ -94,7 +94,7 @@ const HIDDEN_ATTRIBUTES = [
     "iconClass",
     "pageSize",
     "viewType",
-    "geolocation",
+    "geoLocation",
     "mapPosition",
     "docName",
     "webViewSrc",

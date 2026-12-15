@@ -190,7 +190,7 @@ export const ATTR_HELP: AttrHelpMap = {
         startTime: t("attribute_detail.start_time"),
         endTime: t("attribute_detail.end_time"),
         recurrence: t("attribute_detail.recurrence"),
-        geolocation: t("attribute_detail.geolocation"),
+        geoLocation: t("attribute_detail.geolocation"),
         geoShape: t("attribute_detail.geo_shape"),
         mapPosition: t("attribute_detail.map_position"),
         mapShape: t("attribute_detail.map_shape"),

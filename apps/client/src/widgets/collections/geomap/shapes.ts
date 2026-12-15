@@ -8,7 +8,7 @@
  * disagree.
  *
  * A label rather than the note's content, so a shape travels in the attribute payload as
- * `#geolocation` does and the map draws every shape as soon as its children load, with no fetch per
+ * `#geoLocation` does and the map draws every shape as soon as its children load, with no fetch per
  * shape. The
  * cost is a bounded size, which is why the drawing tools place one vertex per click rather than
  * following a freehand stroke, and why an imported track keeps its file-note form (see GpxTrack).
@@ -61,7 +61,7 @@ const MINIMUM_POINTS = { line: 2, polygon: 3 } as const;
 
 /**
  * A shape as its label value: the kind, a colon, then each point as `lat,lng`, the order a
- * `#geolocation` label is read in however the coordinates are held in memory.
+ * `#geoLocation` label is read in however the coordinates are held in memory.
  *
  * A circle is written as its center and its radius in meters, `circle:48.85,2.29 500`, rather than
  * as the ring a drawing library holds it as. The ring only approximates the circle and is rebuilt

@@ -3,7 +3,7 @@
  *
  * MapLibre knows only longitude and latitude, so everything on the map is held in `[lng, lat]`
  * whichever it is. A {@link MapSpace} converts at the edge, where a position is read off a note's
- * label or written back onto one: a geo map stores `#geolocation` and `#geoShape` in degrees, an
+ * label or written back onto one: a geo map stores `#geoLocation` and `#geoShape` in degrees, an
  * image map `#mapPosition` and `#mapShape` in a coordinate system the map names for its image
  * (see {@link imageSpace}).
  */

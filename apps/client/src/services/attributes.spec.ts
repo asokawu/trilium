@@ -814,7 +814,7 @@ describe("isBuiltinAttribute", () => {
     });
 
     it("recognizes the map names", () => {
-        expect(isBuiltinAttribute("label", "geolocation")).toBe(true);
+        expect(isBuiltinAttribute("label", "geoLocation")).toBe(true);
         expect(isBuiltinAttribute("label", "map:style")).toBe(true);
         expect(isBuiltinAttribute("label", "excludeFromNoteMap")).toBe(true);
     });

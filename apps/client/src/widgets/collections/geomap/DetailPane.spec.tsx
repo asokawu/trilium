@@ -269,7 +269,7 @@ describe("DetailPane", () => {
      */
     it("stands for the marker that was clicked, naming its note", async () => {
         // Hung under the root so there is a path to point the note context at.
-        buildNote({ id: "root", title: "root", children: [ { id: "somewhere", title: "Somewhere", "#geolocation": "1,2" } ] });
+        buildNote({ id: "root", title: "root", children: [ { id: "somewhere", title: "Somewhere", "#geoLocation": "1,2" } ] });
         const note = froca.notes["somewhere"];
         const map = fakeMap();
         await mount([ note ], map);
@@ -343,7 +343,7 @@ describe("DetailPane", () => {
      */
     it("gives a marker standing inside a shape the click, not the shape", async () => {
         buildNote({ id: "root", title: "root", children: [
-            { id: "thewell", title: "The well", "#geolocation": "45.85,24.11" },
+            { id: "thewell", title: "The well", "#geoLocation": "45.85,24.11" },
             { id: "surroundinglot", title: "The lot", "#geoShape": LOT_SHAPE }
         ] });
         const marker = froca.notes["thewell"];
@@ -560,7 +560,7 @@ describe("DetailPane", () => {
      * map down mid-click. The pane keeps its own component so its switches reach only its contents.
      */
     it("keeps its own note switches from reaching the map's component", async () => {
-        buildNote({ id: "root", title: "root", children: [ { id: "somewhere", title: "Somewhere", "#geolocation": "1,2" } ] });
+        buildNote({ id: "root", title: "root", children: [ { id: "somewhere", title: "Somewhere", "#geoLocation": "1,2" } ] });
         const note = froca.notes["somewhere"];
         const map = fakeMap();
         await mount([ note ], map);
@@ -586,8 +586,8 @@ describe("DetailPane", () => {
      */
     it("carries the marker's own colour, and none where it has no colour", async () => {
         buildNote({ id: "root", title: "root", children: [
-            { id: "red", title: "Red", "#geolocation": "1,2", "#color": "#ff0000" },
-            { id: "plain", title: "Plain", "#geolocation": "3,4" }
+            { id: "red", title: "Red", "#geoLocation": "1,2", "#color": "#ff0000" },
+            { id: "plain", title: "Plain", "#geoLocation": "3,4" }
         ] });
         const red = froca.notes["red"];
         const plain = froca.notes["plain"];
@@ -613,7 +613,7 @@ describe("DetailPane", () => {
 
     /** The marker is brought to the middle of what the pane leaves uncovered, not of the map. */
     it("holds the marker it opens for clear of itself", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount([ note ], map);
 
@@ -625,7 +625,7 @@ describe("DetailPane", () => {
     });
 
     it("stands the marker at the zoom the selection names", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
 
         await mount([ note ], map, false, false, { noteId: note.noteId, zoom: 15 });
@@ -636,7 +636,7 @@ describe("DetailPane", () => {
 
     /** An embedded map may be narrower than the pane, leaving nowhere to move to. */
     it("leaves the marker where it is on a map the pane covers whole", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap({ width: 300 });
         await mount([ note ], map);
 
@@ -652,7 +652,7 @@ describe("DetailPane", () => {
      * thing the note still lacks, a name.
      */
     it("opens on a note it is handed, with the stock name selected to be typed over", async () => {
-        buildNote({ id: "root", title: "root", children: [ { id: "fresh", title: "new note", "#geolocation": "1,2" } ] });
+        buildNote({ id: "root", title: "root", children: [ { id: "fresh", title: "new note", "#geoLocation": "1,2" } ] });
         const note = froca.notes["fresh"];
         const map = fakeMap();
 
@@ -683,7 +683,7 @@ describe("DetailPane", () => {
     });
 
     it("clears on a click that misses every marker, and on Escape", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount([ note ], map);
 
@@ -706,7 +706,7 @@ describe("DetailPane", () => {
 
     /** The panel stops key presses reaching the map, which would stop them reaching this too. */
     it("closes on Escape pressed with the focus inside the pane", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount([ note ], map);
 
@@ -721,7 +721,7 @@ describe("DetailPane", () => {
     });
 
     it("leaves the click alone while the map is armed to place something", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount([ note ], map, true);
 
@@ -736,7 +736,7 @@ describe("DetailPane", () => {
     /** Removal clears the location and leaves the note in the tree, so the pane cannot wait to be
      *  told the note has gone. */
     it("goes away when its marker leaves the map, whether the note does or not", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount([ note ], map);
 
@@ -771,7 +771,7 @@ describe("DetailPane", () => {
         }
 
         it("opens the note where every note in Trilium is opened", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
 
             // What each of these opens is a path rather than an id, a note being reachable by more
@@ -811,7 +811,7 @@ describe("DetailPane", () => {
          * would lose whatever had been typed and not yet saved.
          */
         it("grows over the map without rebuilding what it holds, and comes back down again", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined as never);
 
@@ -855,7 +855,7 @@ describe("DetailPane", () => {
          * growing over it. It is the coming back down that is worth framing for.
          */
         it("leaves the camera alone while it covers the map, and frames again as it comes down", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             await openPaneFor(note, map);
 
@@ -886,7 +886,7 @@ describe("DetailPane", () => {
          * a fifth way to open a link and this fails until the pane offers it too.
          */
         it("gathers the rest of the ways of opening it, exactly as a link offers them", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             await openPaneFor(note, map);
 
@@ -909,8 +909,8 @@ describe("DetailPane", () => {
 
         function twoMarkersAndAStray() {
             buildNote({ id: "root", title: "root", children: [
-                { id: "fromhere", title: "From here", "#geolocation": "1,2" },
-                { id: "tothere", title: "To there", "#geolocation": "3,4" },
+                { id: "fromhere", title: "From here", "#geoLocation": "1,2" },
+                { id: "tothere", title: "To there", "#geoLocation": "3,4" },
                 { id: "offmap", title: "Off the map" }
             ] });
             return [ froca.notes["fromhere"], froca.notes["tothere"], froca.notes["offmap"] ];
@@ -1004,7 +1004,7 @@ describe("DetailPane", () => {
 
     describe("the note itself", () => {
         async function openPane(map: ReturnType<typeof fakeMap>) {
-            buildNote({ id: "root", title: "root", children: [ { id: "somewhere", title: "Somewhere", "#geolocation": "1,2" } ] });
+            buildNote({ id: "root", title: "root", children: [ { id: "somewhere", title: "Somewhere", "#geoLocation": "1,2" } ] });
             const note = froca.notes["somewhere"];
             await mount([ note ], map);
             map.setUnderPointer([ markerFeature(note) ]);
@@ -1113,9 +1113,9 @@ describe("DetailPane", () => {
             id: "placeDesVosges",
             title: "Somewhere",
             // What the map writes when a marker is placed, which is a float's worth of decimals.
-            "#geolocation": "48.855653506551015,2.36549253686366",
+            "#geoLocation": "48.855653506551015,2.36549253686366",
             // As the geo map template promotes it (see hidden_subtree_templates.ts).
-            "#label:geolocation": "promoted,single,text"
+            "#label:geoLocation": "promoted,single,text"
         } ] });
         const map = fakeMap();
         await mount([ froca.notes["placeDesVosges"] ], map);
@@ -1147,11 +1147,11 @@ describe("DetailPane", () => {
             {
                 id: "somewhere",
                 title: "Somewhere",
-                "#geolocation": "1,2",
+                "#geoLocation": "1,2",
                 "#label:visited": "promoted,single,text",
                 "#visited": "2026-08-04"
             },
-            { id: "elsewhere", title: "Elsewhere", "#geolocation": "3,4" }
+            { id: "elsewhere", title: "Elsewhere", "#geoLocation": "3,4" }
         ] });
         const map = fakeMap();
         await mount([ froca.notes["somewhere"], froca.notes["elsewhere"] ], map);
@@ -1183,7 +1183,7 @@ describe("DetailPane", () => {
          * nearest the marker.
          */
         it("arms the map for the next click and stands down", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
 
             await mount([ note ], map);
@@ -1201,7 +1201,7 @@ describe("DetailPane", () => {
         });
 
         it("is not offered at all on a map that cannot be edited", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
 
             await mount([ note ], map, false, true);
@@ -1258,7 +1258,7 @@ describe("DetailPane", () => {
          * is in the tree — the pane going with the marker, there being nothing left to stand for.
          */
         it("clears the note's location and stands down, the reader having agreed", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
             confirmDelete.mockResolvedValue({ confirmed: true, isDeleteNoteChecked: false });
@@ -1269,7 +1269,7 @@ describe("DetailPane", () => {
                 await act(async () => map.click());
 
                 await act(async () => { removeButton()?.click(); });
-                expect(setLabel).toHaveBeenCalledWith(note.noteId, "geolocation", "");
+                expect(setLabel).toHaveBeenCalledWith(note.noteId, "geoLocation", "");
 
                 // What the server would send back, which is the note carrying nowhere to be drawn.
                 vi.spyOn(note, "getLabelValue").mockReturnValue(null);
@@ -1282,7 +1282,7 @@ describe("DetailPane", () => {
 
         /** Turned down at the dialog, the marker stays exactly where it was. */
         it("leaves the marker alone where the reader changed their mind", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
             confirmDelete.mockResolvedValue(false);
@@ -1302,7 +1302,7 @@ describe("DetailPane", () => {
         });
 
         it("is not offered at all on a map that cannot be edited", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
 
             await mount([ note ], map, false, true);
@@ -1358,7 +1358,7 @@ describe("DetailPane", () => {
                 await act(async () => { removeButton()?.click(); });
 
                 expect(setLabel).toHaveBeenCalledWith(note.noteId, "geoShape", "");
-                expect(setLabel).not.toHaveBeenCalledWith(note.noteId, "geolocation", "");
+                expect(setLabel).not.toHaveBeenCalledWith(note.noteId, "geoLocation", "");
             } finally {
                 setLabel.mockRestore();
             }
@@ -1366,7 +1366,7 @@ describe("DetailPane", () => {
     });
 
     it("keeps clicks and key presses from reaching the map underneath", async () => {
-        const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const map = fakeMap();
         await mount([ note ], map);
 
@@ -1407,7 +1407,7 @@ describe("DetailPane", () => {
         const sheet = () => document.querySelector(".modal.geo-detail-sheet");
 
         it("shows the marker as a dialog rather than as a pane over the map", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             await openSheetFor(note, fakeMap());
 
             expect(pane()).toBeNull();
@@ -1418,7 +1418,7 @@ describe("DetailPane", () => {
         });
 
         it("offers no maximize, the dialog already having the screen", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             await openSheetFor(note, fakeMap());
 
             expect(document.querySelector(".tn-embedded-note-maximize")).toBeNull();
@@ -1427,14 +1427,14 @@ describe("DetailPane", () => {
         /* Tinted by the marker's own colour as the pane is, the dialog being the same note shown
            another way (see the `.geo-detail-sheet.with-hue` rules in theme-next-{light,dark}.css). */
         it("carries the marker's own colour", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2", "#color": "#ff0000" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2", "#color": "#ff0000" });
             await openSheetFor(note, fakeMap());
 
             expect(sheet()?.className).toContain(note.getColorClass());
         });
 
         it("leaves the camera alone, there being no pane to hold the marker clear of", async () => {
-            const note = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+            const note = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
             const map = fakeMap();
             await openSheetFor(note, map);
 

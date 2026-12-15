@@ -72,10 +72,10 @@ function fakeMap() {
 /** Two notes on the map and one that is only in its subtree, having no location to be drawn at. */
 function mapNotes(): FNote[] {
     return [
-        buildNote({ title: "London hotel", "#geolocation": "51.5,-0.12" }),
-        buildNote({ title: "London office", "#geolocation": "51.6,-0.1" }),
+        buildNote({ title: "London hotel", "#geoLocation": "51.5,-0.12" }),
+        buildNote({ title: "London office", "#geoLocation": "51.6,-0.1" }),
         buildNote({ title: "London packing list" }),
-        buildNote({ title: "Tokyo trip", "#geolocation": "35.6,139.7" })
+        buildNote({ title: "Tokyo trip", "#geoLocation": "35.6,139.7" })
     ];
 }
 
@@ -198,8 +198,8 @@ describe("geo map SearchBox", () => {
     it("matches a title past its accents and in whatever order the terms are typed", async () => {
         mockGeocoder([]);
         const container = renderSearchBox(fakeMap(), [
-            buildNote({ title: "Zürich Hauptbahnhof", "#geolocation": "47.37,8.54" }),
-            buildNote({ title: "Paris Hotel", "#geolocation": "48.85,2.35" })
+            buildNote({ title: "Zürich Hauptbahnhof", "#geoLocation": "47.37,8.54" }),
+            buildNote({ title: "Paris Hotel", "#geoLocation": "48.85,2.35" })
         ]);
 
         // Matched by the terms the app filters its own lists by, which fold accents on both sides.
@@ -216,9 +216,9 @@ describe("geo map SearchBox", () => {
         // More matches than the list has room for, the nearest of them held last: a cap taken while
         // gathering would offer the nine furthest and leave the one at hand out altogether.
         const far = Array.from({ length: 9 }, (_, index) =>
-            buildNote({ title: `Cafe ${index}`, "#geolocation": "10,10" }));
+            buildNote({ title: `Cafe ${index}`, "#geoLocation": "10,10" }));
         const container = renderSearchBox(
-            fakeMap(), [ ...far, buildNote({ title: "Cafe next door", "#geolocation": "39.66,19.96" }) ]);
+            fakeMap(), [ ...far, buildNote({ title: "Cafe next door", "#geoLocation": "39.66,19.96" }) ]);
 
         await type(container, "cafe");
 
@@ -525,7 +525,7 @@ describe("geo map SearchBox", () => {
             { id: "far", label: "Jumbo, Ohio", name: "Jumbo", lat: 40.4, lng: -82.9 }
         ]);
         const container = renderSearchBox(fakeMap(), [
-            buildNote({ title: "Jumbo receipt", "#geolocation": `${CENTRE.lat + 0.04},${CENTRE.lng}` })
+            buildNote({ title: "Jumbo receipt", "#geoLocation": `${CENTRE.lat + 0.04},${CENTRE.lng}` })
         ]);
 
         await type(container, "jumbo");

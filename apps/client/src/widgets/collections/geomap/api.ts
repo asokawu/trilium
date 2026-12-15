@@ -166,7 +166,7 @@ async function createNoteAt(
  * Creates the note for a shape drawn on the map, and returns it for the pane to open on.
  *
  * A marker note but for the label, which holds the whole shape in `#geoShape` where a marker keeps
- * its point in `#geolocation` (see shapes.ts). Naming and icons follow the same rules.
+ * its point in `#geoLocation` (see shapes.ts). Naming and icons follow the same rules.
  */
 export async function createShapeNote(space: MapSpace, parentNote: FNote, shape: GeoShape) {
     return createMapNote(parentNote, [

@@ -56,7 +56,7 @@ describe("geo map api", () => {
             // a note carrying a location as a pin, so an icon the map hands down through
             // `#child:iconClass` or a template is what the marker wears instead.
             attributes: [
-                { type: "label", name: "geolocation", value: "48.85,2.36" }
+                { type: "label", name: "geoLocation", value: "48.85,2.36" }
             ]
         }));
     });
@@ -74,7 +74,7 @@ describe("geo map api", () => {
             type: "text",
             activate: false,
             attributes: expect.arrayContaining([
-                { type: "label", name: "geolocation", value: "45.796,24.147" },
+                { type: "label", name: "geoLocation", value: "45.796,24.147" },
                 // The kind of place it is, which is what the panel offered it under (see
                 // PlacePanel): a supermarket kept as a marker stays a supermarket.
                 { type: "label", name: "iconClass", value: "bx bx-cart" }
@@ -91,7 +91,7 @@ describe("geo map api", () => {
 
         expect(createNote).toHaveBeenCalledWith(parent.noteId, expect.objectContaining({
             attributes: [
-                { type: "label", name: "geolocation", value: "45.796,24.147" }
+                { type: "label", name: "geoLocation", value: "45.796,24.147" }
             ]
         }));
     });
@@ -107,7 +107,7 @@ describe("geo map api", () => {
         expect(createNote).toHaveBeenCalledWith(parent.noteId, expect.objectContaining({
             title: undefined,
             attributes: expect.arrayContaining([
-                { type: "label", name: "geolocation", value: "45.796,24.147" }
+                { type: "label", name: "geoLocation", value: "45.796,24.147" }
             ])
         }));
     });
@@ -156,11 +156,11 @@ describe("geo map api", () => {
 
     it("writes a marker's location, and empties it to take the marker off the map", async () => {
         await moveMarker(geoSpace, "note1", { lat: 45.796, lng: 24.147 });
-        expect(setLabel).toHaveBeenLastCalledWith("note1", "geolocation", "45.796,24.147");
+        expect(setLabel).toHaveBeenLastCalledWith("note1", "geoLocation", "45.796,24.147");
 
         // An empty value is what leaves the note in place with no marker standing for it.
         await moveMarker(geoSpace, "note1", null);
-        expect(setLabel).toHaveBeenLastCalledWith("note1", "geolocation", "");
+        expect(setLabel).toHaveBeenLastCalledWith("note1", "geoLocation", "");
     });
 
     describe("taking a marker off the map", () => {
@@ -172,7 +172,7 @@ describe("geo map api", () => {
             await removeFromMap(geoSpace, note, map);
 
             expect(deleteNoteOrBranch).toHaveBeenCalledWith(note.noteId, null);
-            expect(setLabel).not.toHaveBeenCalledWith(note.noteId, "geolocation", "");
+            expect(setLabel).not.toHaveBeenCalledWith(note.noteId, "geoLocation", "");
         });
 
         it("keeps the note and clears its location where the reader only wanted it off the map", async () => {
@@ -182,7 +182,7 @@ describe("geo map api", () => {
 
             await removeFromMap(geoSpace, note, map);
 
-            expect(setLabel).toHaveBeenLastCalledWith(note.noteId, "geolocation", "");
+            expect(setLabel).toHaveBeenLastCalledWith(note.noteId, "geoLocation", "");
         });
 
         it("insists on deleting a track on a world map, but lets a GPX pin on an image map go", async () => {

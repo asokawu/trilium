@@ -169,7 +169,7 @@ const IMAGE_MIME_MAPPINGS: Record<string, string> = {
 };
 
 /** The labels a note carries to stand on a geo map, read by {@link getNoteIcon}. */
-export const GEO_LOCATION_ATTRIBUTE = "geolocation";
+export const GEO_LOCATION_ATTRIBUTE = "geoLocation";
 export const GEO_SHAPE_ATTRIBUTE = "geoShape";
 
 /** The same two labels on a map drawn over an image, in the map's own coordinates rather than
@@ -215,7 +215,7 @@ export const MEETING_RECORDING_ICON = "bx bx-conversation";
  * The icon a note is drawn under: its own `#iconClass` where it has one, and a default read off
  * what the note is otherwise.
  *
- * A note carrying a non-empty `#geolocation` or `#mapPosition` is drawn as a pin, and one carrying
+ * A note carrying a non-empty `#geoLocation` or `#mapPosition` is drawn as a pin, and one carrying
  * a `#geoShape` or `#mapShape` as the shape it names, where neither has anything more specific.
  * The geo map therefore writes no `#iconClass` onto a marker or a shape it creates, so an icon it
  * hands down through

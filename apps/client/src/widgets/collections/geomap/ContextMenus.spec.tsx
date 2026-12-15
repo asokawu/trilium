@@ -105,7 +105,7 @@ function moveItem(items: MenuItem<string>[]) {
 
 describe("ContextMenus", () => {
     it("offers to move the marker that was clicked, and says which note it belongs to", async () => {
-        const marker = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const marker = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const { items, onRelocate } = await openMenu(fakeMap(marker));
 
         const move = moveItem(items);
@@ -115,7 +115,7 @@ describe("ContextMenus", () => {
     });
 
     it("does not offer to move a marker on a map that may not be edited", async () => {
-        const marker = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const marker = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const { items } = await openMenu(fakeMap(marker), { isReadOnly: true });
 
         expect(moveItem(items)).toBeUndefined();
@@ -161,7 +161,7 @@ describe("ContextMenus", () => {
     });
 
     it("offers a marker the plain removal, the note being able to outlive its pin", async () => {
-        const marker = buildNote({ title: "Somewhere", "#geolocation": "1,2" });
+        const marker = buildNote({ title: "Somewhere", "#geoLocation": "1,2" });
         const { items } = await openMenu(fakeMap(marker));
 
         expect(items).toContainEqual(expect.objectContaining({ title: "geo-map-context.remove-from-map" }));
@@ -181,7 +181,7 @@ describe("ContextMenus", () => {
     });
 
     it("prefers the marker to the track it stands on, both being under the pointer", async () => {
-        const marker = buildNote({ title: "Where I stopped", "#geolocation": "1,2" });
+        const marker = buildNote({ title: "Where I stopped", "#geoLocation": "1,2" });
         const track = buildNote({ title: "A Sunday ride", mime: GPX_MIME });
         const { items, onRelocate } = await openMenu(fakeMap(marker, track));
 
@@ -220,7 +220,7 @@ describe("ContextMenus", () => {
      * tracks were missed.
      */
     it("prefers a marker standing inside a shape to the shape", async () => {
-        const marker = buildNote({ title: "The well", "#geolocation": "1,2" });
+        const marker = buildNote({ title: "The well", "#geoLocation": "1,2" });
         const shape = buildNote({ title: "The lot", "#geoShape": LOT_SHAPE });
         const { items, onRelocate } = await openMenu(fakeMap(marker, undefined, shape));
 
