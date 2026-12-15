@@ -39,6 +39,15 @@ const { FakePopup } = vi.hoisted(() => {
 // map.ts reaches for these at load; only the popup is exercised here.
 vi.mock("maplibre-gl", () => ({ GeolocateControl: class {}, Popup: FakePopup, setWorkerUrl: vi.fn() }));
 
+// Rasterizing an SVG needs a browser; the layer only cares that an image comes back.
+vi.mock("./Markers", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("./Markers")>();
+    return {
+        ...actual,
+        buildArrowImage: () => ({ width: 24, height: 24, data: new Uint8ClampedArray(24 * 24 * 4) })
+    };
+});
+
 /**
  * A map as MapLibre behaves, in the one respect that matters here: a source or a layer can only be
  * added to a style that has finished loading, and asking for one before then throws.
@@ -46,12 +55,14 @@ vi.mock("maplibre-gl", () => ({ GeolocateControl: class {}, Popup: FakePopup, se
 function fakeMap() {
     const sources = new Map<string, unknown>();
     const layers = new Map<string, unknown>();
+    const images = new Map<string, unknown>();
     const listeners = new Map<string, (() => void)[]>();
     let loaded = false;
 
     return {
         sources,
         layers,
+        images,
         layoutCalls: [] as { id: string; name: string; value: unknown }[],
 
         on(type: string, listener: () => void) {
@@ -73,6 +84,12 @@ function fakeMap() {
         addLayer(layer: { id: string }) {
             if (!loaded) throw new Error("Style is not done loading");
             layers.set(layer.id, layer);
+        },
+        hasImage(id: string) {
+            return images.has(id);
+        },
+        addImage(id: string, image: unknown) {
+            images.set(id, image);
         },
         removeSource(id: string) {
             sources.delete(id);
@@ -101,6 +118,7 @@ function fakeMap() {
         switchStyle() {
             sources.clear();
             layers.clear();
+            images.clear();
             this.loadStyle();
         }
     };
@@ -125,9 +143,9 @@ describe("ShapeLayer", () => {
         container.remove();
     });
 
-    function renderShape(shape: GeoShape, { styleLoaded = true, visible = true, fillColor, strokeColor, strokeDash }: {
+    function renderShape(shape: GeoShape, { styleLoaded = true, visible = true, fillColor, strokeColor, strokeDash, showArrow, arrowSize }: {
         styleLoaded?: boolean; visible?: boolean; fillColor?: string; strokeColor?: string;
-        strokeDash?: "solid" | "dashed" | "dotted";
+        strokeDash?: "solid" | "dashed" | "dotted"; showArrow?: boolean; arrowSize?: number;
     } = {}) {
         act(() => {
             render(
@@ -140,6 +158,8 @@ describe("ShapeLayer", () => {
                             fillColor={fillColor}
                             strokeColor={strokeColor}
                             strokeDash={strokeDash}
+                            showArrow={showArrow}
+                            arrowSize={arrowSize}
                             visible={visible}
                         />
                     </MapStyleLoaded.Provider>
@@ -199,6 +219,47 @@ describe("ShapeLayer", () => {
         expect(fill.paint["fill-color"]).toBe("#123456");
         expect(stroke.paint["line-color"]).toBe("#abcdef");
         expect(stroke.paint["line-dasharray"]).toEqual([ 2, 2 ]);
+    });
+
+    it("stamps direction arrows along a line, aligned with the line rather than the viewport", () => {
+        map.loadStyle();
+        renderShape(LINE, { showArrow: true });
+
+        expect(map.images.has("arrow|purple")).toBe(true);
+        const arrow = map.layers.get(`shape-arrow-${NOTE_ID}`) as {
+            layout: Record<string, unknown>;
+        };
+        expect(arrow).toBeDefined();
+        expect(arrow.layout["symbol-placement"]).toBe("line");
+        expect(arrow.layout["icon-image"]).toBe("arrow|purple");
+        expect(arrow.layout["icon-rotation-alignment"]).toBe("map");
+        expect(arrow.layout["icon-size"]).toBe(1);
+
+        act(() => map.switchStyle());
+        expect(map.images.has("arrow|purple")).toBe(true);
+        expect(map.layers.has(`shape-arrow-${NOTE_ID}`)).toBe(true);
+
+        act(() => render(null, container));
+        expect(map.layers.has(`shape-arrow-${NOTE_ID}`)).toBe(false);
+    });
+
+    it("sizes arrows from the note and leaves areas and undecorated lines alone", () => {
+        map.loadStyle();
+        renderShape(LINE, { showArrow: true, strokeColor: "#abcdef", arrowSize: 1.5 });
+
+        const arrow = map.layers.get(`shape-arrow-${NOTE_ID}`) as {
+            layout: Record<string, unknown>;
+        };
+        expect(map.images.has("arrow|#abcdef")).toBe(true);
+        expect(arrow.layout["icon-size"]).toBe(1.5);
+
+        act(() => render(null, container));
+        renderShape(POLYGON, { showArrow: true });
+        expect(map.layers.has(`shape-arrow-${NOTE_ID}`)).toBe(false);
+
+        act(() => render(null, container));
+        renderShape(LINE);
+        expect(map.layers.has(`shape-arrow-${NOTE_ID}`)).toBe(false);
     });
 
     it("draws a circle as the ring its two numbers walk out, worn like any other area", () => {

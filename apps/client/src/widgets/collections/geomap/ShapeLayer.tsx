@@ -6,7 +6,7 @@ import { type GeoDataStrokeDash, strokeDashArray } from "./geodata";
 import { trackHitLayers } from "./GpxTrack";
 import { useHoverName } from "./hover_name";
 import { MapStyleLoaded, ParentMap } from "./map";
-import { MARKER_LAYER } from "./Markers";
+import { arrowImageId, buildArrowImage, MARKER_LAYER } from "./Markers";
 import { closeRing, type GeoShape, serializeGeoShape, shapeRing } from "./shapes";
 
 /**
@@ -16,9 +16,13 @@ import { closeRing, type GeoShape, serializeGeoShape, shapeRing } from "./shapes
 const STROKE_LAYER_PREFIX = "shape-stroke-";
 const FILL_LAYER_PREFIX = "shape-fill-";
 const HIT_LAYER_PREFIX = "shape-hit-";
+const ARROW_LAYER_PREFIX = "shape-arrow-";
 
 /** Width in pixels of the transparent line that takes pointer hits on a shape's boundary. */
 const HIT_WIDTH = 20;
+
+/** Pixels between arrows along a line, close enough to read as a direction without crowding it. */
+const ARROW_SPACING = 120;
 
 interface ShapeLayerProps {
     /** The note the shape belongs to. Its source and layers are named after it. */
@@ -33,6 +37,10 @@ interface ShapeLayerProps {
     strokeColor?: string | null;
     /** Optional geoDisplay override for the boundary dash pattern. */
     strokeDash?: GeoDataStrokeDash;
+    /** Whether a line carries direction arrows. Areas have no direction to show. */
+    showArrow?: boolean;
+    /** Size factor of the arrow image along a line. */
+    arrowSize?: number;
     /** Whether this note passes the current layer/time filter. Layers stay installed when false. */
     visible?: boolean;
 }
@@ -44,7 +52,7 @@ interface ShapeLayerProps {
  * line is drawn as its stroke alone, an area as a fill under the same stroke. A wide transparent
  * line over the boundary takes the pointer hits that select the shape (see {@link shapeHitLayers}).
  */
-export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strokeDash = "solid", visible = true }: ShapeLayerProps) {
+export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strokeDash = "solid", showArrow = false, arrowSize = 1, visible = true }: ShapeLayerProps) {
     const parentMap = useContext(ParentMap);
     const styleLoaded = useContext(MapStyleLoaded);
     // Style reloads re-add layers outside React, so they read the latest visibility from this ref.
@@ -64,6 +72,7 @@ export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strok
         const strokeLayerId = `${STROKE_LAYER_PREFIX}${noteId}`;
         const fillLayerId = `${FILL_LAYER_PREFIX}${noteId}`;
         const hitLayerId = `${HIT_LAYER_PREFIX}${noteId}`;
+        const arrowLayerId = `${ARROW_LAYER_PREFIX}${noteId}`;
         const hasArea = shape.type !== "line";
         const dashArray = strokeDashArray(strokeDash);
 
@@ -126,6 +135,37 @@ export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strok
                     });
                 }
 
+                // The image is registered before the layer that names it, which would otherwise
+                // stamp nothing and warn once per missing arrow.
+                if (shape.type === "line" && showArrow) {
+                    const imageId = arrowImageId(strokeColor ?? color);
+                    const image = buildArrowImage(strokeColor ?? color);
+                    if (image) {
+                        if (!map.hasImage(imageId)) {
+                            map.addImage(imageId, image);
+                        }
+                        if (!map.getLayer(arrowLayerId)) {
+                            map.addLayer({
+                                id: arrowLayerId,
+                                type: "symbol",
+                                source: sourceId,
+                                layout: {
+                                    visibility: initialVisibility,
+                                    "symbol-placement": "line",
+                                    "symbol-spacing": ARROW_SPACING,
+                                    "icon-image": imageId,
+                                    "icon-size": arrowSize,
+                                    // The arrow image points east; map alignment turns it along
+                                    // the line, following the order of the label's coordinates.
+                                    "icon-rotation-alignment": "map",
+                                    "icon-allow-overlap": true,
+                                    "icon-ignore-placement": true
+                                }
+                            });
+                        }
+                    }
+                }
+
                 // Takes the pointer hits on the boundary, the 3px stroke being too thin to
                 // click reliably. Drawn at zero opacity rather than hidden, since MapLibre drops a
                 // layer from queryRenderedFeatures() for `visibility: none` but not for being
@@ -160,7 +200,7 @@ export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strok
             map.off("style.load", addShapeLayers);
             try {
                 // Layers before the source they draw from: a source still in use cannot be removed.
-                for (const layer of [ hitLayerId, strokeLayerId, fillLayerId ]) {
+                for (const layer of [ hitLayerId, strokeLayerId, fillLayerId, arrowLayerId ]) {
                     if (map.getLayer(layer)) {
                         map.removeLayer(layer);
                     }
@@ -172,7 +212,7 @@ export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strok
                 // The map may already have been removed.
             }
         };
-    }, [ parentMap, styleLoaded, noteId, shapeKey, color, fillColor, strokeColor, strokeDash ]);
+    }, [ parentMap, styleLoaded, noteId, shapeKey, color, fillColor, strokeColor, strokeDash, showArrow, arrowSize ]);
 
     // A time/layer change only flips visibility; the source and its layers stay installed.
     useEffect(() => {
@@ -180,7 +220,8 @@ export function ShapeLayer({ noteId, shape, color, fillColor, strokeColor, strok
         for (const layer of [
             `${FILL_LAYER_PREFIX}${noteId}`,
             `${STROKE_LAYER_PREFIX}${noteId}`,
-            `${HIT_LAYER_PREFIX}${noteId}`
+            `${HIT_LAYER_PREFIX}${noteId}`,
+            `${ARROW_LAYER_PREFIX}${noteId}`
         ]) {
             if (parentMap.getLayer(layer)) {
                 parentMap.setLayoutProperty(layer, "visibility", visibility);

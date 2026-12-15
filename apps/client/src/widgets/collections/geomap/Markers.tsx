@@ -667,6 +667,36 @@ export async function drawMarkerImage(color: string, iconClass: string) {
 </svg>`);
 }
 
+/** The square a direction arrow is rasterized into, with padding around the triangle. */
+const ARROW_IMAGE_SIZE = 24;
+
+/** The image name a coloured arrow is registered under, read by the shape layer that draws it. */
+export function arrowImageId(color: string) {
+    return `arrow|${color}`;
+}
+
+/**
+ * A right-pointing arrow in the line's colour. MapLibre rotates this image along a line, so the
+ * right-hand point follows the order of the coordinates in the note's `#geoShape` label.
+ */
+export function buildArrowImage(color: string): ImageData | null {
+    const canvas = document.createElement("canvas");
+    canvas.width = ARROW_IMAGE_SIZE;
+    canvas.height = ARROW_IMAGE_SIZE;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+
+    context.fillStyle = color;
+    context.beginPath();
+    context.moveTo(3, 3);
+    context.lineTo(21, ARROW_IMAGE_SIZE / 2);
+    context.lineTo(3, 21);
+    context.closePath();
+    context.fill();
+
+    return context.getImageData(0, 0, ARROW_IMAGE_SIZE, ARROW_IMAGE_SIZE);
+}
+
 /** A colour comes from a label the user typed, and lands in an attribute of a document we build. */
 function escapeXmlAttribute(value: string) {
     return value.replace(/[<>&"']/g, (character) => `&#${character.charCodeAt(0)};`);

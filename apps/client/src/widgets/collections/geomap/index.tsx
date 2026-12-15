@@ -1291,12 +1291,17 @@ function NoteShapeWrapper({ note, displayPrefix, visible }: { note: FNote, displ
     useNoteLabelByName(note, `${displayPrefix}FillColor`);
     useNoteLabelByName(note, `${displayPrefix}StrokeColor`);
     useNoteLabelByName(note, `${displayPrefix}StrokeDash`);
+    const [ showArrowLabel ] = useNoteLabelByName(note, `${displayPrefix}ShowArrow`);
+    const [ arrowSizeLabel ] = useNoteLabelByName(note, `${displayPrefix}ArrowSize`);
 
     const shape = space.parseShape(shapeValue);
     if (!shape) {
         return null;
     }
     const display = displayFromNote(note, { displayAttributePrefix: displayPrefix }, defaultDisplay());
+    const showArrow = !!showArrowLabel && showArrowLabel !== "false" && showArrowLabel !== "0";
+    const parsedArrowSize = Number(arrowSizeLabel);
+    const arrowSize = Number.isFinite(parsedArrowSize) && parsedArrowSize > 0 ? parsedArrowSize : 1;
 
     return <ShapeLayer
         noteId={note.noteId}
@@ -1305,6 +1310,8 @@ function NoteShapeWrapper({ note, displayPrefix, visible }: { note: FNote, displ
         fillColor={display.fillColor}
         strokeColor={display.strokeColor}
         strokeDash={display.strokeDash}
+        showArrow={showArrow}
+        arrowSize={arrowSize}
         visible={visible}
     />;
 }
